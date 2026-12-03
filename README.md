@@ -273,10 +273,10 @@ docker build --rm -t ghcr.io/codelibs/fess:snapshot-slim ./fess/snapshot-slim/
 **OpenSearch with Fess Plugins:**
 ```bash
 # Build OpenSearch image
-docker build --rm -t ghcr.io/codelibs/fess-opensearch:3.10.0 ./opensearch/3.10/
+docker build --rm -t ghcr.io/codelibs/fess-opensearch:3.10.1 ./opensearch/3.10/
 ```
 
-Besides the Fess plugins (`analysis-fess`, `analysis-extension`, `minhash`, `configsync`), the image installs `analysis-nori` and `analysis-smartcn`. `analysis-fess` builds its Korean and Chinese tokenizers on them and returns no tokens for those languages without them. Only `opensearch/snapshot` installs them; the released `opensearch/3.10` and the older directories are unchanged, so the first release image to carry them is the next one built from `opensearch/snapshot`.
+Besides the Fess plugins (`analysis-fess`, `analysis-extension`, `minhash`, `configsync`), the image installs `analysis-nori` and `analysis-smartcn`. `analysis-fess` builds its Korean and Chinese tokenizers on them and returns no tokens for those languages without them. `opensearch/3.10` (from `fess-opensearch:3.10.1`) and `opensearch/snapshot` install them; the older directories do not.
 
 ### Project Structure
 
