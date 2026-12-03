@@ -321,7 +321,7 @@ FESS_JAVA_OPTS="-Dfess.config.index.document.search.index=myapp.search \
 
 | Fess Version | OpenSearch | Elasticsearch | Java | Base Image |
 |--------------|------------|---------------|------|------------|
-| 15.10.0 | 3.10.0 | - | 21 | Alpine/Ubuntu Noble/Amazon Linux 2023, each also slim |
+| 15.10.0 | 3.10.1 | - | 21 | Alpine/Ubuntu Noble/Amazon Linux 2023, each also slim |
 | 15.9.0 | 3.9.0 | - | 21 | Alpine/Ubuntu Noble/Amazon Linux 2023, each also slim |
 | 15.8.0 | 3.8.0 | - | 21 | Alpine/Ubuntu Noble/Amazon Linux 2023 |
 | 15.7.0 | 3.7.0 | - | 21 | Alpine/Ubuntu Noble/Amazon Linux 2023 |
