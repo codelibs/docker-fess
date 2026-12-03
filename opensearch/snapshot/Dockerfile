@@ -1,4 +1,4 @@
-FROM public.ecr.aws/opensearchproject/opensearch:3.10.0
+FROM public.ecr.aws/opensearchproject/opensearch:3.10.1
 
 # The Fess plugins are published to maven.codelibs.org instead of Maven Central, so
 # they are installed by URL: the opensearch-plugin installer resolves the
