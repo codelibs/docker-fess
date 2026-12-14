@@ -168,7 +168,7 @@ stop_fess() {
   print_log INFO "Stopping Fess service."
   # BusyBox su runs Fess in its own process, which belongs to the fess user. Root without
   # CAP_KILL cannot signal it, so send the signal as that user then.
-  kill -TERM "${fess_pid}" 2> /dev/null || su -s /bin/sh -c "kill -TERM ${fess_pid}" fess
+  kill -TERM "${fess_pid}" 2> /dev/null || su -s /bin/sh -c "kill -TERM ${fess_pid}" fess 2> /dev/null
   wait "${fess_pid}"
   exit $?
 }
