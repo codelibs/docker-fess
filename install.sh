@@ -14,9 +14,9 @@
 # vm.max_map_count and tells you the command to run when the value is too low.
 #
 # Environment overrides:
-#   FESS_VERSION          Released version, N.N.N, 15.9.0 or later (default: 15.10.0). The Compose files
-#                         come from the docker-fess tag vN.N.N and name the matching Fess and OpenSearch
-#                         images.
+#   FESS_VERSION          Released version, N.N.N, 15.9.0 or later (default: 15.10.0); earlier versions
+#                         have not been tried with this script. The Compose files come from the
+#                         docker-fess tag vN.N.N and name the matching Fess and OpenSearch images.
 #   FESS_HTTP_PORT        Host port for Fess (default: 8080).
 #   FESS_PROJECT_NAME     Compose project name (default: fess). Any other name also prefixes the
 #                         container names (<name>-fess01, <name>-search01) so that stacks can coexist.
@@ -29,8 +29,7 @@ set -euo pipefail
 # Bump this with the image tags in compose/compose.yaml when a docker-fess release tag is cut.
 # The tag vN.N.N has to exist, because the Compose files are downloaded from it.
 readonly DEFAULT_VERSION="15.10.0"
-# The first docker-fess tag whose Compose files check /api/v2/health, the endpoint this script waits
-# on. The Compose files of v15.8.0 and earlier check /api/v1/health.
+# Versions before this one have not been tried with this script.
 readonly MIN_VERSION="15.9.0"
 readonly DEFAULT_PROJECT="fess"
 readonly REPO_RAW="https://raw.githubusercontent.com/codelibs/docker-fess"
@@ -214,7 +213,7 @@ main() {
 
   # Only a released N.N.N is accepted, so that "main" or "latest" can never name the files or the image.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "FESS_VERSION must be a released version such as $DEFAULT_VERSION (got '$version')."
-  version_ge "$version" "$MIN_VERSION" || die "FESS_VERSION $version is older than $MIN_VERSION. This script supports $MIN_VERSION and later: the Compose files of earlier tags check /api/v1/health, not the /api/v2/health this script waits on."
+  version_ge "$version" "$MIN_VERSION" || die "FESS_VERSION $version is older than $MIN_VERSION. This script is for $MIN_VERSION and later; earlier versions have not been tried with it."
   valid_port "$port" || die "FESS_HTTP_PORT must be a port number (got '$port')."
   [ -z "$os_port" ] || valid_port "$os_port" || die "FESS_OPENSEARCH_PORT must be a port number (got '$os_port')."
   [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "FESS_PROJECT_NAME may contain only lowercase letters, digits, '-' and '_' (got '$project')."
@@ -245,12 +244,20 @@ main() {
   [ -e "$dir" ] || created=1
   mkdir -p "$dir"
   local f
+  # Fetch both files first and rename them only when both arrived, so that a failed run never
+  # leaves the files of two different versions side by side.
   for f in compose.yaml compose-opensearch3.yaml; do
     curl -fsSL "$base/$f" -o "$dir/$f.part" || {
       # Leave nothing behind, so that the same command can be run again.
-      if [ "$created" -eq 1 ]; then rm -rf -- "$dir"; else rm -f -- "$dir/$f.part"; fi
+      if [ "$created" -eq 1 ]; then
+        rm -rf -- "$dir"
+      else
+        rm -f -- "$dir/compose.yaml.part" "$dir/compose-opensearch3.yaml.part"
+      fi
       die "Could not download $base/$f (is v$version a released docker-fess version?)."
     }
+  done
+  for f in compose.yaml compose-opensearch3.yaml; do
     mv "$dir/$f.part" "$dir/$f"
   done
   write_override "$dir/compose-install.yaml" "$project" "$port" "$os_port"

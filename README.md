@@ -50,7 +50,7 @@ The files go into a new `fess-docker` directory. The script refuses a directory 
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FESS_VERSION` | `15.10.0` | Released version (`N.N.N`), 15.9.0 or later; the files come from the tag `vN.N.N`. Earlier tags are refused: their Compose files check `/api/v1/health`, not the `/api/v2/health` the script waits on |
+| `FESS_VERSION` | `15.10.0` | Released version (`N.N.N`), 15.9.0 or later; the files come from the tag `vN.N.N`. Earlier versions have not been tried with this script, so it refuses them |
 | `FESS_HTTP_PORT` | `8080` | Host port for Fess |
 | `FESS_PROJECT_NAME` | `fess` | Compose project name; any other name also prefixes the container names, so stacks can coexist |
 | `FESS_OPENSEARCH_PORT` | (not published) | Publish OpenSearch on `127.0.0.1:<port>`. By default the installer publishes no OpenSearch port: Fess reaches it over the Compose network, and the OpenSearch of this stack has its security plugin disabled |
