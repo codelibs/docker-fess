@@ -14,8 +14,9 @@
 # vm.max_map_count and tells you the command to run when the value is too low.
 #
 # Environment overrides:
-#   FESS_VERSION          Released version, N.N.N (default: 15.10.0). The Compose files come from the
-#                         docker-fess tag vN.N.N and name the matching Fess and OpenSearch images.
+#   FESS_VERSION          Released version, N.N.N, 15.9.0 or later (default: 15.10.0). The Compose files
+#                         come from the docker-fess tag vN.N.N and name the matching Fess and OpenSearch
+#                         images.
 #   FESS_HTTP_PORT        Host port for Fess (default: 8080).
 #   FESS_PROJECT_NAME     Compose project name (default: fess). Any other name also prefixes the
 #                         container names (<name>-fess01, <name>-search01) so that stacks can coexist.
@@ -28,6 +29,9 @@ set -euo pipefail
 # Bump this with the image tags in compose/compose.yaml when a docker-fess release tag is cut.
 # The tag vN.N.N has to exist, because the Compose files are downloaded from it.
 readonly DEFAULT_VERSION="15.10.0"
+# The first docker-fess tag whose Compose files check /api/v2/health, the endpoint this script waits
+# on. The Compose files of v15.8.0 and earlier check /api/v1/health.
+readonly MIN_VERSION="15.9.0"
 readonly DEFAULT_PROJECT="fess"
 readonly REPO_RAW="https://raw.githubusercontent.com/codelibs/docker-fess"
 readonly MIN_MAP_COUNT=262144
@@ -41,8 +45,9 @@ Usage: bash install.sh [--dir DIR] [--force]
 Installs Fess and OpenSearch with Docker Compose into DIR (default: ./fess-docker).
 
   --dir DIR   Directory to create for the Compose files (default: fess-docker)
-  --force     Use DIR even if it exists: the files in it are overwritten, and the check
-              for a busy port is skipped
+  --force     Use DIR although it exists, but only if it is empty or holds a previous install
+              of this script (it has a compose-install.yaml). The files in it are overwritten
+              and the check for a busy port is skipped
   -h, --help  Show this help
 
 Environment overrides: FESS_VERSION, FESS_HTTP_PORT, FESS_PROJECT_NAME, FESS_OPENSEARCH_PORT,
@@ -59,12 +64,18 @@ die() {
 
 # Succeeds when $1 >= $2, both dotted numeric versions.
 version_ge() {
-  local IFS=. i
+  local IFS=. i x y
   local -a a b
-  read -r -a a <<<"$1"
-  read -r -a b <<<"$2"
+  read -r -a a <<<"${1#v}"
+  read -r -a b <<<"${2#v}"
   for i in 0 1 2; do
-    local x="${a[i]:-0}" y="${b[i]:-0}"
+    # Keep only the leading digits of each part: "1-desktop" and "1+ds1-0ubuntu1~24" both mean 1.
+    x="${a[i]:-0}"
+    y="${b[i]:-0}"
+    x="${x%%[!0-9]*}"
+    y="${y%%[!0-9]*}"
+    x="$((10#${x:-0}))"
+    y="$((10#${y:-0}))"
     if ((x > y)); then return 0; fi
     if ((x < y)); then return 1; fi
   done
@@ -97,7 +108,8 @@ check_max_map_count() {
   os="$(uname -s)"
   engine="$(docker info --format '{{.OperatingSystem}}' 2>/dev/null || true)"
   if [ "$os" != "Linux" ] || [[ "$engine" == "Docker Desktop"* ]]; then
-    note "Docker Desktop runs the containers in its own VM, which already sets vm.max_map_count high enough for OpenSearch."
+    note "vm.max_map_count is not checked here: the containers run in a VM whose setting this script does not read."
+    note "If OpenSearch exits at start, see Troubleshooting in the README (this is not verified for Docker Desktop, Colima, Rancher Desktop or Podman VMs)."
     return 0
   fi
   if current="$(sysctl -n vm.max_map_count 2>/dev/null)" && [ -n "$current" ]; then
@@ -202,6 +214,7 @@ main() {
 
   # Only a released N.N.N is accepted, so that "main" or "latest" can never name the files or the image.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "FESS_VERSION must be a released version such as $DEFAULT_VERSION (got '$version')."
+  version_ge "$version" "$MIN_VERSION" || die "FESS_VERSION $version is older than $MIN_VERSION. This script supports $MIN_VERSION and later: the Compose files of earlier tags check /api/v1/health, not the /api/v2/health this script waits on."
   valid_port "$port" || die "FESS_HTTP_PORT must be a port number (got '$port')."
   [ -z "$os_port" ] || valid_port "$os_port" || die "FESS_OPENSEARCH_PORT must be a port number (got '$os_port')."
   [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "FESS_PROJECT_NAME may contain only lowercase letters, digits, '-' and '_' (got '$project')."
@@ -211,8 +224,14 @@ main() {
   check_docker
   check_max_map_count
 
-  if [ -e "$dir" ] && [ "$force" -ne 1 ]; then
-    die "'$dir' already exists, so nothing was changed. Choose another name with --dir, or pass --force to overwrite the files in it."
+  local created=0
+  if [ -e "$dir" ]; then
+    [ "$force" -eq 1 ] || die "'$dir' already exists, so nothing was changed. Choose another name with --dir, or pass --force to reuse a directory of an earlier install."
+    [ -d "$dir" ] || die "'$dir' is not a directory."
+    # --force never writes into a directory that holds other files (for example --dir .).
+    if [ -n "$(ls -A "$dir")" ] && [ ! -f "$dir/compose-install.yaml" ]; then
+      die "'$dir' is not empty and has no compose-install.yaml, so it is not a directory of an earlier install. Nothing was changed."
+    fi
   fi
   check_container_name "$([ "$project" = "$DEFAULT_PROJECT" ] && echo fess01 || echo "${project}-fess01")" "$project"
   check_container_name "$([ "$project" = "$DEFAULT_PROJECT" ] && echo search01 || echo "${project}-search01")" "$project"
@@ -223,11 +242,13 @@ main() {
 
   local base="$REPO_RAW/v$version/compose"
   info "Downloading the Compose files of docker-fess v$version into $dir/"
+  [ -e "$dir" ] || created=1
   mkdir -p "$dir"
   local f
   for f in compose.yaml compose-opensearch3.yaml; do
     curl -fsSL "$base/$f" -o "$dir/$f.part" || {
-      rm -f "$dir/$f.part"
+      # Leave nothing behind, so that the same command can be run again.
+      if [ "$created" -eq 1 ]; then rm -rf -- "$dir"; else rm -f -- "$dir/$f.part"; fi
       die "Could not download $base/$f (is v$version a released docker-fess version?)."
     }
     mv "$dir/$f.part" "$dir/$f"
@@ -244,7 +265,8 @@ main() {
     cat >&2 <<EOF
 ERROR: Fess did not answer within ${timeout}s. The containers are still running.
 Look at the logs:  cd $dir && docker compose logs fess01 search01
-Wait longer:       FESS_WAIT_TIMEOUT=900 bash install.sh --dir $dir --force
+Check again later: curl http://localhost:${port}/api/v2/health
+On Linux, OpenSearch exits at start when vm.max_map_count is below $MIN_MAP_COUNT (read it with: sysctl vm.max_map_count).
 EOF
     exit 1
   fi
@@ -263,7 +285,6 @@ instance to a network before you have changed it.
 
 Nothing is indexed yet: add a crawl configuration in the admin console
 (Crawler > Web or File System) and start the "Default Crawler" job in System > Scheduler.
-To see a first search result without crawling anything of your own, see sample-crawl.sh.
 
 Manage the stack from $dir:
   cd $dir && docker compose ps       status

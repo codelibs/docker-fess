@@ -32,7 +32,7 @@ Fess is an enterprise search server with a web-based administration UI, indexing
 
 ### Quick Install
 
-`install.sh` downloads the Compose files of a released docker-fess version, starts Fess and OpenSearch, and waits until Fess answers. You need Docker with the Compose plugin (2.24.4 or later) and `curl`. On Linux, `vm.max_map_count` must be at least 262144 for OpenSearch. The script only reads it: if it is lower, the script prints the `sudo sysctl -w vm.max_map_count=262144` command for you to run and stops. Docker Desktop runs the containers in its own VM, so the script prints a note there instead of checking.
+`install.sh` downloads the Compose files of a released docker-fess version, starts Fess and OpenSearch, and waits until Fess answers. You need Docker with the Compose plugin (2.24.4 or later) and `curl`. On Linux, `vm.max_map_count` must be at least 262144 for OpenSearch. The script only reads it: if it is lower, the script prints the `sudo sysctl -w vm.max_map_count=262144` command for you to run and stops. It does not check the value where the containers run in a VM (Docker Desktop, and likewise Colima, Rancher Desktop or a Podman VM, which have not been verified); if OpenSearch exits at start there, see [Troubleshooting](#troubleshooting).
 
 Download the script, read it, then run it:
 
@@ -44,16 +44,16 @@ bash install.sh
 
 When it finishes, Fess is at http://localhost:8080/ and the admin console at http://localhost:8080/admin/. The administrator account is `admin` / `admin` until you change it: sign in and set a new password right away (Fess 15.10 and later ask for it at the first sign-in).
 
-Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to the tag `v15.10.0` (never `main` or `latest`).
+Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`).
 
-The files go into a new `fess-docker` directory, and the script refuses to use a directory that already exists unless you pass `--force`. Run `bash install.sh --help` for the options. These environment variables change the defaults:
+The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. Run `bash install.sh --help` for the options. These environment variables change the defaults:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FESS_VERSION` | `15.10.0` | Released version (`N.N.N`); the files come from the tag `vN.N.N` |
+| `FESS_VERSION` | `15.10.0` | Released version (`N.N.N`), 15.9.0 or later; the files come from the tag `vN.N.N`. Earlier tags are refused: their Compose files check `/api/v1/health`, not the `/api/v2/health` the script waits on |
 | `FESS_HTTP_PORT` | `8080` | Host port for Fess |
 | `FESS_PROJECT_NAME` | `fess` | Compose project name; any other name also prefixes the container names, so stacks can coexist |
-| `FESS_OPENSEARCH_PORT` | (not published) | Publish OpenSearch on `127.0.0.1:<port>`. The two-file setup below publishes it on 9200 on every interface, but its security plugin is disabled, so the installer leaves it unpublished |
+| `FESS_OPENSEARCH_PORT` | (not published) | Publish OpenSearch on `127.0.0.1:<port>`. By default the installer publishes no OpenSearch port: Fess reaches it over the Compose network, and the OpenSearch of this stack has its security plugin disabled |
 | `FESS_WAIT_TIMEOUT` | `300` | Seconds to wait for Fess after the containers start |
 
 ```bash
@@ -62,13 +62,7 @@ FESS_HTTP_PORT=9080 FESS_PROJECT_NAME=fess-test bash install.sh --dir fess-test
 
 `compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
 
-Nothing is indexed yet. Add a crawl configuration in the admin console (see [Basic Search Setup](#basic-search-setup)), or index the few files that ship inside the image with `sample-crawl.sh`. It reads no website: it creates one File System crawl configuration for four paths under `/usr/share/fess/` (depth 0, at most 10 accesses, one thread) and starts the Default Crawler job, which crawls every enabled crawl configuration. It needs an access token, which you create after the first sign-in (System > Access Token > Create New, permission `{role}admin-api`):
-
-```bash
-FESS_ACCESS_TOKEN=<token> bash sample-crawl.sh   # then search for "apache"
-```
-
-Delete the token in the admin console when you are done.
+Nothing is indexed yet. Add a crawl configuration in the admin console (see [Basic Search Setup](#basic-search-setup)).
 
 ### Prerequisites
 
@@ -333,7 +327,6 @@ docker-fess/
 │   └── 3.8/
 ├── elasticsearch/          # Elasticsearch images (legacy)
 ├── install.sh              # Quick installer (see Quick Install)
-├── sample-crawl.sh         # Optional sample crawl for a fresh install
 └── compose/                # Docker Compose configurations
     ├── compose.yaml        # Base Fess service
     ├── compose-opensearch3.yaml  # OpenSearch 3.x
