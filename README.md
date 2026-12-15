@@ -99,6 +99,22 @@ docker compose -f compose.yaml -f compose-cluster.yaml up -d
    - Set crawl schedules, filters, and permissions
    - Monitor crawl status and logs
 
+### Sample Crawl (optional)
+
+To see search results before you configure a crawl of your own, `sample-crawl.sh` indexes four files that ship inside the Fess image (`/usr/share/fess/README.md`, `NOTICE`, `LICENSE` and `openapi/README.md`). It reads no website. It creates one File System crawl configuration (depth 0, at most 10 accesses, one thread) through the Admin API and starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one.
+
+The Admin API needs an access token, so this takes a few manual steps first:
+
+1. Sign in to the admin console at http://localhost:8080/admin and set a new password (Fess 15.10 and later ask for it at the first sign-in).
+2. Go to System > Access Token > Create New, enter the permission `{role}admin-api`, create it and copy the token.
+3. Run the script. The token is read from the environment and sent to curl on stdin, not in the command line:
+
+```bash
+FESS_ACCESS_TOKEN=<token> bash sample-crawl.sh
+```
+
+When it reports hits, search for `apache` at http://localhost:8080/. `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait. Delete the token in the admin console when you are done. The script was checked against the Fess 15.10.0 image.
+
 ### Image Variants
 
 Each Fess line is built on three bases, and from 15.9 each base also comes as a slim variant:
