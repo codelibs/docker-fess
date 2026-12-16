@@ -149,7 +149,7 @@ The Admin API needs an access token, so this takes a few manual steps first:
 FESS_ACCESS_TOKEN=<token> bash sample-crawl.sh
 ```
 
-When it reports hits, search for `apache` at http://localhost:8080/ (it matches three of the four files; `openapi` finds the fourth). `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait. Delete the token in the admin console when you are done. The script was checked against the Fess 15.10.0 image.
+When it reports hits, search for `apache` at http://localhost:8080/ (it matches three of the four files; `openapi` finds the fourth). `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait. Delete the token in the admin console when you are done. The script was checked against the Fess 15.9.0 and 15.10.0 images.
 
 ### Image Variants
 

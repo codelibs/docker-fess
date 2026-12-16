@@ -55,7 +55,7 @@ main() {
     echo "The crawl configuration '$CONFIG_NAME' already exists; not creating it again."
   else
     local created
-    created="$(api POST /api/admin/fileconfig/setting '{"name":"'"$CONFIG_NAME"'","paths":"file:/usr/share/fess/README.md\nfile:/usr/share/fess/NOTICE\nfile:/usr/share/fess/LICENSE\nfile:/usr/share/fess/openapi/README.md","depth":0,"max_access_count":10,"num_of_thread":1,"interval_time":0,"boost":1.0,"available":"true","sort_order":0}')"
+    created="$(api POST /api/admin/fileconfig/setting '{"name":"'"$CONFIG_NAME"'","paths":"file:/usr/share/fess/README.md\nfile:/usr/share/fess/NOTICE\nfile:/usr/share/fess/LICENSE\nfile:/usr/share/fess/openapi/README.md","depth":0,"max_access_count":10,"num_of_thread":1,"interval_time":0,"boost":1.0,"available":"true","sort_order":0,"permissions":"{role}guest"}')"
     [[ "$created" == *'"created":true'* ]] || die "Could not create the crawl configuration. Response: $created"
     echo "Created the crawl configuration '$CONFIG_NAME'."
   fi
