@@ -8,7 +8,8 @@
 # inside the Fess container (four explicit paths, depth 0, at most 10 accesses, one thread).
 #
 # The Admin API needs an access token, which the script does not create for you:
-#   1. Sign in to the admin console (the first sign-in asks for a new password).
+#   1. Sign in to the admin console as "admin" (after install.sh, with the password it printed). If the
+#      password is still "admin", set a new one; Fess 15.10 and later ask for it at the first sign-in.
 #   2. System > Access Token > Create New, permission {role}admin-api, then copy the token.
 #   3. Run:  FESS_ACCESS_TOKEN=<token> bash sample-crawl.sh
 # Delete the token in the admin console when you no longer need it.
