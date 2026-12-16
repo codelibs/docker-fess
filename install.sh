@@ -18,9 +18,9 @@
 # vm.max_map_count and tells you the command to run when the value is too low.
 #
 # Environment overrides:
-#   FESS_VERSION          Released version, N.N.N, 15.9.0 or later (default: 15.10.0); earlier versions
-#                         have not been tried with this script. The Compose files come from the
-#                         docker-fess tag vN.N.N and name the matching Fess and OpenSearch images.
+#   FESS_VERSION          Released version, N.N.N, 15.10.0 or later (default: 15.10.0). Earlier versions
+#                         do not read the initial password from the environment. The Compose files come
+#                         from the docker-fess tag vN.N.N and name the matching Fess and OpenSearch images.
 #   FESS_HTTP_PORT        Host port for Fess (default: 8080).
 #   FESS_PROJECT_NAME     Compose project name (default: fess). Any other name also prefixes the
 #                         container names (<name>-fess01, <name>-search01) so that stacks can coexist.
@@ -33,8 +33,8 @@ set -euo pipefail
 # Bump this with the image tags in compose/compose.yaml when a docker-fess release tag is cut.
 # The tag vN.N.N has to exist, because the Compose files are downloaded from it.
 readonly DEFAULT_VERSION="15.10.0"
-# Versions before this one have not been tried with this script.
-readonly MIN_VERSION="15.9.0"
+# The first version that reads the initial password from the environment.
+readonly MIN_VERSION="15.10.0"
 readonly DEFAULT_PROJECT="fess"
 readonly REPO_RAW="https://raw.githubusercontent.com/codelibs/docker-fess"
 readonly MIN_MAP_COUNT=262144
@@ -142,8 +142,8 @@ EOF
   note "vm.max_map_count is $current (needs at least $MIN_MAP_COUNT)."
 }
 
-# Prints 20 random letters and digits. Nothing else: Compose interpolates "$", and FESS_JAVA_OPTS
-# is split at spaces.
+# Prints 20 random letters and digits. Nothing else, so that neither .env nor Compose, which
+# interpolates "$", reads any character of it specially.
 generate_password() {
   local password=""
   while ((${#password} < 20)); do
@@ -165,8 +165,8 @@ write_override() {
     fi
     if [ -n "$password" ]; then
       echo "    environment:"
-      echo "      # Read only when Fess creates its user data. It replaces a FESS_JAVA_OPTS of compose.yaml."
-      echo "      - \"FESS_JAVA_OPTS=-Dfess.config.index.user.initial_password=\${FESS_INITIAL_PASSWORD}\""
+      echo "      # Read only when Fess creates its user data."
+      echo "      - \"FESS_CONFIG_INDEX_USER_INITIAL_PASSWORD=\${FESS_INITIAL_PASSWORD}\""
     fi
     echo "    ports: !override"
     echo "      - \"${port}:8080\""
@@ -233,7 +233,7 @@ main() {
 
   # Only a released N.N.N is accepted, so that "main" or "latest" can never name the files or the image.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "FESS_VERSION must be a released version such as $DEFAULT_VERSION (got '$version')."
-  version_ge "$version" "$MIN_VERSION" || die "FESS_VERSION $version is older than $MIN_VERSION. This script is for $MIN_VERSION and later; earlier versions have not been tried with it."
+  version_ge "$version" "$MIN_VERSION" || die "FESS_VERSION $version is older than $MIN_VERSION. This script is for $MIN_VERSION and later; earlier versions do not read the initial password from the environment."
   valid_port "$port" || die "FESS_HTTP_PORT must be a port number (got '$port')."
   [ -z "$os_port" ] || valid_port "$os_port" || die "FESS_OPENSEARCH_PORT must be a port number (got '$os_port')."
   [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "FESS_PROJECT_NAME may contain only lowercase letters, digits, '-' and '_' (got '$project')."
