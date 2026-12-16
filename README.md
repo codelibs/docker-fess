@@ -42,7 +42,9 @@ less install.sh
 bash install.sh
 ```
 
-When it finishes, Fess is at http://localhost:8080/ and the admin console at http://localhost:8080/admin/. The administrator account is `admin` / `admin` until you change it: sign in and set a new password right away (Fess 15.10 and later ask for it at the first sign-in).
+When it finishes, Fess is at http://localhost:8080/ and the admin console at http://localhost:8080/admin/. The administrator account is `admin`. The script generates a random password for it, prints it at the end and stores it as `FESS_INITIAL_PASSWORD` in `fess-docker/.env` (mode 600). Anyone who can read that file, or run `docker inspect` on the Fess container, can see the password, so change it in Fess if others have that access.
+
+Fess reads this password only when it creates its user data. Running the script again with `--force` keeps the stored password. If the OpenSearch data volume of the project already exists and there is no stored password (for example, the directory was deleted without `docker compose down -v`), the script sets no password, and the one set before stays.
 
 Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`).
 
@@ -60,7 +62,7 @@ The files go into a new `fess-docker` directory. The script refuses a directory 
 FESS_HTTP_PORT=9080 FESS_PROJECT_NAME=fess-test bash install.sh --dir fess-test
 ```
 
-`compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
+`compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name, initial password) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
 
 Nothing is indexed yet. Add a crawl configuration in the admin console (see [Basic Search Setup](#basic-search-setup)).
 
@@ -122,7 +124,7 @@ docker compose -f compose.yaml -f compose-cluster.yaml up -d
 ### Basic Search Setup
 
 1. **Access Fess Admin**: Navigate to http://localhost:8080/admin
-   - Default credentials: `admin` / `admin`
+   - Sign in as `admin`. After [Quick Install](#quick-install), use the password that `install.sh` printed. The Compose files on their own start with the password `admin`
 
 2. **Create a Web Crawler**:
    - Go to Crawler > Web
@@ -139,7 +141,7 @@ To see search results before you configure a crawl of your own, `sample-crawl.sh
 
 The Admin API needs an access token, so this takes a few manual steps first:
 
-1. Sign in to the admin console at http://localhost:8080/admin and set a new password (Fess 15.10 and later ask for it at the first sign-in).
+1. Sign in to the admin console at http://localhost:8080/admin (see [Basic Search Setup](#basic-search-setup) for the password). If it is still `admin`, set a new one (Fess 15.10 and later ask for it at the first sign-in).
 2. Go to System > Access Token > Create New, enter the permission `{role}admin-api`, create it and copy the token.
 3. Run the script. The token is read from the environment and sent to curl on stdin, not in the command line:
 
