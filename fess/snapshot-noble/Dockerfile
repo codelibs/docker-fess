@@ -180,9 +180,8 @@ EXPOSE 8080
 
 # Copy the startup script into the container and set permissions
 COPY run.sh /usr/share/fess/run.sh
-# run.sh is what root runs at every start, and a user who owns its directory can rename it and
-# put another file in its place. Give the directory to root. The fess group can still create
-# files in it, and the sticky bit keeps it from renaming or removing the files of root.
+# Keep the directory of the entrypoint to root, as on the al2023 images. The fess group can
+# still create files in it.
 RUN chmod +x /usr/share/fess/run.sh && \
     chown root:fess /usr/share/fess && \
     chmod 1775 /usr/share/fess
