@@ -180,7 +180,11 @@ EXPOSE 8080
 
 # Copy the startup script into the container and set permissions
 COPY run.sh /usr/share/fess/run.sh
-RUN chmod +x /usr/share/fess/run.sh
+# Keep the directory of the entrypoint to root, as on the al2023 images. The fess group can
+# still create files in it.
+RUN chmod +x /usr/share/fess/run.sh && \
+    chown root:fess /usr/share/fess && \
+    chmod 1775 /usr/share/fess
 
 # Add health check to monitor container health
 HEALTHCHECK --interval=30s --timeout=10s --start-period=120s --retries=3 \
