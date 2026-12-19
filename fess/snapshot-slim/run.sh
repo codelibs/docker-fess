@@ -143,7 +143,7 @@ start_fess() {
     chown fess:fess "${log_file}"
   done
   # Following the logs does not need root.
-  su -s /bin/sh -c "exec tail -qF /var/log/fess/fess-crawler.log /var/log/fess/fess-llm.log /var/log/fess/fess-suggest.log /var/log/fess/fess-thumbnail.log /var/log/fess/fess.log /var/log/fess/audit.log" fess 2>/dev/null &
+  setsid su -s /bin/sh -c "exec tail -qF /var/log/fess/fess-crawler.log /var/log/fess/fess-llm.log /var/log/fess/fess-suggest.log /var/log/fess/fess-thumbnail.log /var/log/fess/fess.log /var/log/fess/audit.log" fess 2>/dev/null &
   print_log INFO "Starting Fess service."
   # Start Fess directly since Alpine doesn't have init.d
   su -s /bin/bash -c "source /etc/default/fess && cd /usr/share/fess && ./bin/fess" fess &
