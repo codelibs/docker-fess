@@ -131,21 +131,19 @@ download_plugin() {
 start_fess() {
   rm -f /usr/bin/java
   ln -s /opt/java/openjdk/bin/java /usr/bin/java
-  touch /var/log/fess/fess-crawler.log \
-        /var/log/fess/fess-llm.log \
-        /var/log/fess/fess-suggest.log \
-        /var/log/fess/fess-thumbnail.log \
-        /var/log/fess/fess-urls.log \
-        /var/log/fess/audit.log \
-        /var/log/fess/fess.log
-  chown fess:fess /var/log/fess/fess-crawler.log \
-                  /var/log/fess/fess-llm.log \
-                  /var/log/fess/fess-suggest.log \
-                  /var/log/fess/fess-thumbnail.log \
-                  /var/log/fess/fess-urls.log \
-                  /var/log/fess/audit.log \
-                  /var/log/fess/fess.log
-  tail -qF /var/log/fess/fess-crawler.log /var/log/fess/fess-llm.log /var/log/fess/fess-suggest.log /var/log/fess/fess-thumbnail.log /var/log/fess/fess.log /var/log/fess/audit.log 2>/dev/null &
+  # This script runs as root and /var/log/fess belongs to the fess user, so a file in it can be
+  # a symbolic link. touch and chown follow links, so leave a link and its target alone.
+  for log_name in fess-crawler fess-llm fess-suggest fess-thumbnail fess-urls audit fess ; do
+    log_file="/var/log/fess/${log_name}.log"
+    if [[ -L "${log_file}" ]] ; then
+      print_log WARN "${log_file} is a symbolic link. Its owner is not changed."
+      continue
+    fi
+    touch "${log_file}"
+    chown fess:fess "${log_file}"
+  done
+  # Read the logs as the fess user, so that a link cannot send a file of root to docker logs.
+  su -s /bin/sh -c "exec tail -qF /var/log/fess/fess-crawler.log /var/log/fess/fess-llm.log /var/log/fess/fess-suggest.log /var/log/fess/fess-thumbnail.log /var/log/fess/fess.log /var/log/fess/audit.log" fess 2>/dev/null &
   print_log INFO "Starting Fess service."
   # Start Fess directly since Alpine doesn't have init.d
   su -s /bin/bash -c "source /etc/default/fess && cd /usr/share/fess && ./bin/fess" fess &
