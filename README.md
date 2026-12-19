@@ -46,6 +46,8 @@ When it finishes, Fess is at http://localhost:8080/ and the admin console at htt
 
 Fess reads this password only when it creates its user data. Running the script again with `--force` keeps the stored password. If the OpenSearch data volume of the project already exists and there is no stored password (for example, the directory was deleted without `docker compose down -v`), the script sets no password, and the one set before stays.
 
+A new installation also gets a random cipher key, stored as `FESS_CIPHER_KEY` in the same `.env` file. Fess encrypts the passwords it saves with it, such as those of crawl configurations, and needs it at every start. Keep `.env` as long as the data: without the same key those values cannot be read, and another Fess that uses the same OpenSearch needs the same key. Running the script again with `--force` keeps the key. If the data volume already exists and `.env` has no key, the script sets none.
+
 Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`).
 
 The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. Run `bash install.sh --help` for the options. These environment variables change the defaults:
@@ -62,7 +64,7 @@ The files go into a new `fess-docker` directory. The script refuses a directory 
 FESS_HTTP_PORT=9080 FESS_PROJECT_NAME=fess-test bash install.sh --dir fess-test
 ```
 
-`compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name, initial password) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
+`compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name, initial password, cipher key) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
 
 Nothing is indexed yet. Add a crawl configuration in the admin console (see [Basic Search Setup](#basic-search-setup)).
 
