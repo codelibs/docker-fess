@@ -1,6 +1,5 @@
 #!/bin/bash
 
-temp_dir=/tmp
 plugin_dir=/usr/share/fess/app/WEB-INF/plugin
 
 print_log() {
@@ -136,8 +135,12 @@ download_plugin() {
     fi
     print_log INFO "Installing ${plugin_file}"
     rm -f "${temp_dir}/${plugin_file}.sha1"
-    mv "${temp_dir}/${plugin_file}" "${plugin_dir}"
-    chown fess:fess "${plugin_dir}/${plugin_file}"
+    # The plugin directory belongs to the fess user, so write into it as that user.
+    if ! su -s /bin/sh -c 'umask 022 && cat > "$0.tmp" && mv -f "$0.tmp" "$0"' fess \
+        "${plugin_dir}/${plugin_file}" < "${temp_dir}/${plugin_file}" ; then
+      print_log ERROR "Failed to install ${plugin_file}. Check that the fess user can write to ${plugin_dir}."
+      return
+    fi
   else
     print_log ERROR "Unrecognized plugin ${plugin_id} in FESS_PLUGINS. Expected <name>:<version>, where <name> starts with fess-crawler-, fess-ds-, fess-ingest-, fess-llm-, fess-script-, fess-sso-, fess-storage-, fess-thumbnail- or fess-webapp-. Skipping it."
   fi
@@ -231,9 +234,17 @@ wait_app() {
   done
 }
 
-for plugin_id in $FESS_PLUGINS ; do
-  download_plugin $(echo ${plugin_id} | sed -e "s,/,,g")
-done
+if [[ "x${FESS_PLUGINS}" != "x" ]] ; then
+  # Download into a new directory that only root can use.
+  if temp_dir=$(mktemp -d) ; then
+    for plugin_id in $FESS_PLUGINS ; do
+      download_plugin $(echo ${plugin_id} | sed -e "s,/,,g")
+    done
+    rm -rf "${temp_dir}"
+  else
+    print_log ERROR "Failed to create a temporary directory. No plugin of FESS_PLUGINS is installed."
+  fi
+fi
 
 start_fess
 trap stop_fess TERM INT

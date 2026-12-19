@@ -2,6 +2,12 @@
 
 Notes for moving an existing docker-fess deployment to a newer Fess image line.
 
+## Upgrading to 15.11
+
+- **The plugins of `FESS_PLUGINS` are installed by the `fess` user.** If you mount your own
+  directory on `/usr/share/fess/app/WEB-INF/plugin`, make it writable by that user (uid 1001).
+  Otherwise the plugin is not installed and `run.sh` logs an error.
+
 ## Upgrading to 15.10
 
 Four things differ for a deployment that carries files or settings over from a 15.9 image:
