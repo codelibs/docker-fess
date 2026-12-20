@@ -131,21 +131,19 @@ download_plugin() {
 start_fess() {
   rm -f /usr/bin/java
   ln -s /opt/java/openjdk/bin/java /usr/bin/java
-  touch /var/log/fess/fess-crawler.log \
-        /var/log/fess/fess-llm.log \
-        /var/log/fess/fess-suggest.log \
-        /var/log/fess/fess-thumbnail.log \
-        /var/log/fess/fess-urls.log \
-        /var/log/fess/audit.log \
-        /var/log/fess/fess.log
-  chown fess:fess /var/log/fess/fess-crawler.log \
-                  /var/log/fess/fess-llm.log \
-                  /var/log/fess/fess-suggest.log \
-                  /var/log/fess/fess-thumbnail.log \
-                  /var/log/fess/fess-urls.log \
-                  /var/log/fess/audit.log \
-                  /var/log/fess/fess.log
-  tail -qF /var/log/fess/fess-crawler.log /var/log/fess/fess-llm.log /var/log/fess/fess-suggest.log /var/log/fess/fess-thumbnail.log /var/log/fess/fess.log /var/log/fess/audit.log 2>/dev/null &
+  # /var/log/fess belongs to the fess user, and this script runs as root. Change the owner of
+  # a file only when it is not a link to something else.
+  for log_name in fess-crawler fess-llm fess-suggest fess-thumbnail fess-urls audit fess ; do
+    log_file="/var/log/fess/${log_name}.log"
+    if [[ -L "${log_file}" ]] || [[ -f "${log_file}" && $(stat -c %h "${log_file}") -gt 1 ]] ; then
+      print_log WARN "${log_file} is a link. Its owner is not changed."
+      continue
+    fi
+    touch "${log_file}"
+    chown fess:fess "${log_file}"
+  done
+  # Following the logs does not need root.
+  setsid su -s /bin/sh -c "exec tail -qF /var/log/fess/fess-crawler.log /var/log/fess/fess-llm.log /var/log/fess/fess-suggest.log /var/log/fess/fess-thumbnail.log /var/log/fess/fess.log /var/log/fess/audit.log" fess 2>/dev/null &
   print_log INFO "Starting Fess service."
   # Start Fess directly since Alpine doesn't have init.d
   su -s /bin/bash -c "source /etc/default/fess && cd /usr/share/fess && ./bin/fess" fess &
