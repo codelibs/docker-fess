@@ -89,6 +89,10 @@ download_plugin() {
     || [[ ${plugin_name} == fess-thumbnail-* ]] \
     || [[ ${plugin_name} == fess-crawler-* ]] \
     ; then
+    if [[ ${plugin_id} != *:?* ]] ; then
+      print_log ERROR "No version for plugin ${plugin_name} in FESS_PLUGINS. Expected <name>:<version>. Skipping it."
+      return
+    fi
     plugin_file="${plugin_name}-${plugin_version}.jar"
     if [[ ${plugin_version} == *-SNAPSHOT ]] ; then
       metadata_file="${temp_dir}/maven-metadata.$$"
