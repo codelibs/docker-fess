@@ -55,7 +55,8 @@ Installs Fess and OpenSearch with Docker Compose into DIR (default: ./fess-docke
   --dir DIR   Directory to create for the Compose files (default: fess-docker)
   --force     Use DIR although it exists, but only if it is empty or holds a previous install
               of this script (it has a compose-install.yaml). The files in it are overwritten
-              (the password and cipher key in .env are kept) and the check for a busy port is skipped
+              (the password and cipher key in .env, the project name and the ports are kept) and the
+              check for a busy port is skipped
   -h, --help  Show this help
 
 Environment overrides: FESS_VERSION, FESS_HTTP_PORT, FESS_PROJECT_NAME, FESS_OPENSEARCH_PORT,
