@@ -55,7 +55,8 @@ Installs Fess and OpenSearch with Docker Compose into DIR (default: ./fess-docke
   --dir DIR   Directory to create for the Compose files (default: fess-docker)
   --force     Use DIR although it exists, but only if it is empty or holds a previous install
               of this script (it has a compose-install.yaml). The files in it are overwritten
-              (the password and cipher key in .env are kept) and the check for a busy port is skipped
+              (the password and cipher key in .env, the project name and the ports are kept) and the
+              check for a busy port is skipped
   -h, --help  Show this help
 
 Environment overrides: FESS_VERSION, FESS_HTTP_PORT, FESS_PROJECT_NAME, FESS_OPENSEARCH_PORT,
@@ -237,10 +238,21 @@ main() {
   done
 
   local version="${FESS_VERSION:-$DEFAULT_VERSION}"
-  local port="${FESS_HTTP_PORT:-8080}"
-  local project="${FESS_PROJECT_NAME:-$DEFAULT_PROJECT}"
+  local port="${FESS_HTTP_PORT:-}"
+  local project="${FESS_PROJECT_NAME:-}"
   local os_port="${FESS_OPENSEARCH_PORT:-}"
   local timeout="${FESS_WAIT_TIMEOUT:-300}"
+  # A re-run with --force keeps the project name and the ports of the earlier run, unless they are
+  # given again. Otherwise it would start a second stack under the default name.
+  if [ "$force" -eq 1 ] && [ -f "$dir/compose-install.yaml" ]; then
+    if [ -z "$project" ] && [ -f "$dir/.env" ]; then
+      project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$dir/.env")"
+    fi
+    [ -n "$port" ] || port="$(sed -n 's/^ *- "\([0-9]*\):8080"$/\1/p' "$dir/compose-install.yaml")"
+    [ -n "$os_port" ] || os_port="$(sed -n 's/^ *- "127\.0\.0\.1:\([0-9]*\):9200"$/\1/p' "$dir/compose-install.yaml")"
+  fi
+  port="${port:-8080}"
+  project="${project:-$DEFAULT_PROJECT}"
 
   # Only a released N.N.N is accepted, so that "main" or "latest" can never name the files or the image.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "FESS_VERSION must be a released version such as $DEFAULT_VERSION (got '$version')."
@@ -325,7 +337,7 @@ main() {
 
   info "Starting Fess $version and OpenSearch (the first run pulls the images, which can take a while)"
   # A variable of the same name in the caller's environment would take precedence over .env.
-  (cd "$dir" && unset FESS_INITIAL_PASSWORD FESS_CIPHER_KEY && docker compose up -d)
+  (cd "$dir" && unset FESS_INITIAL_PASSWORD FESS_CIPHER_KEY COMPOSE_PROJECT_NAME COMPOSE_FILE && docker compose up -d)
 
   info "Waiting for Fess to answer (up to ${timeout}s)"
   if ! wait_for_fess "$port" "$timeout"; then

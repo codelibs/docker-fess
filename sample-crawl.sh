@@ -4,8 +4,8 @@
 #
 # It creates one File System crawl configuration through the Fess Admin API and starts the
 # "Default Crawler" job. Nothing is fetched from the internet: the crawler reads only
-#   /usr/share/fess/README.md, NOTICE, LICENSE and openapi/README.md
-# inside the Fess container (four explicit paths, depth 0, at most 10 accesses, one thread).
+#   /usr/share/fess/README.md, NOTICE and LICENSE
+# inside the Fess container (three explicit paths, depth 0, at most 10 accesses, one thread).
 #
 # The Admin API needs an access token, which the script does not create for you:
 #   1. Sign in to the admin console as "admin" (after install.sh, with the password it printed). If the
@@ -55,7 +55,7 @@ main() {
     echo "The crawl configuration '$CONFIG_NAME' already exists; not creating it again."
   else
     local created
-    created="$(api POST /api/admin/fileconfig/setting '{"name":"'"$CONFIG_NAME"'","paths":"file:/usr/share/fess/README.md\nfile:/usr/share/fess/NOTICE\nfile:/usr/share/fess/LICENSE\nfile:/usr/share/fess/openapi/README.md","depth":0,"max_access_count":10,"num_of_thread":1,"interval_time":0,"boost":1.0,"available":"true","sort_order":0,"permissions":"{role}guest"}')"
+    created="$(api POST /api/admin/fileconfig/setting '{"name":"'"$CONFIG_NAME"'","paths":"file:/usr/share/fess/README.md\nfile:/usr/share/fess/NOTICE\nfile:/usr/share/fess/LICENSE","depth":0,"max_access_count":10,"num_of_thread":1,"interval_time":0,"boost":1.0,"available":"true","sort_order":0,"permissions":"{role}guest"}')"
     [[ "$created" == *'"created":true'* ]] || die "Could not create the crawl configuration. Response: $created"
     echo "Created the crawl configuration '$CONFIG_NAME'."
   fi

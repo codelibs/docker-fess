@@ -50,7 +50,7 @@ A new installation also gets a random cipher key, stored as `FESS_CIPHER_KEY` in
 
 Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`).
 
-The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. Run `bash install.sh --help` for the options. These environment variables change the defaults:
+The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. A run with `--force` keeps the project name and the ports of that install unless the variables below set them again. Run `bash install.sh --help` for the options. These environment variables change the defaults:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -139,7 +139,7 @@ docker compose -f compose.yaml -f compose-cluster.yaml up -d
 
 ### Sample Crawl (optional)
 
-To see search results before you configure a crawl of your own, `sample-crawl.sh` indexes four files that ship inside the Fess image (`/usr/share/fess/README.md`, `NOTICE`, `LICENSE` and `openapi/README.md`). It reads no website. It creates one File System crawl configuration (depth 0, at most 10 accesses, one thread) through the Admin API and starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one.
+To see search results before you configure a crawl of your own, `sample-crawl.sh` indexes three files that ship inside the Fess image (`/usr/share/fess/README.md`, `NOTICE` and `LICENSE`). It reads no website. It creates one File System crawl configuration (depth 0, at most 10 accesses, one thread) through the Admin API and starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one.
 
 The Admin API needs an access token, so this takes a few manual steps first:
 
@@ -151,7 +151,7 @@ The Admin API needs an access token, so this takes a few manual steps first:
 FESS_ACCESS_TOKEN=<token> bash sample-crawl.sh
 ```
 
-When it reports hits, search for `apache` at http://localhost:8080/ (it matches three of the four files; `openapi` finds the fourth). `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait. Delete the token in the admin console when you are done. The script was checked against the Fess 15.9.0 and 15.10.0 images.
+When it reports hits, search for `apache` at http://localhost:8080/ (it matches the three files). `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait. Delete the token in the admin console when you are done. The script was checked against the Fess 15.9.0 and 15.10.0 images.
 
 ### Image Variants
 
