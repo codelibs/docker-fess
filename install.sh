@@ -336,7 +336,7 @@ main() {
 
   info "Starting Fess $version and OpenSearch (the first run pulls the images, which can take a while)"
   # A variable of the same name in the caller's environment would take precedence over .env.
-  (cd "$dir" && unset FESS_INITIAL_PASSWORD FESS_CIPHER_KEY && docker compose up -d)
+  (cd "$dir" && unset FESS_INITIAL_PASSWORD FESS_CIPHER_KEY COMPOSE_PROJECT_NAME COMPOSE_FILE && docker compose up -d)
 
   info "Waiting for Fess to answer (up to ${timeout}s)"
   if ! wait_for_fess "$port" "$timeout"; then
