@@ -135,6 +135,17 @@ download_plugin() {
   fi
 }
 
+# Fess writes into these directories as the fess user. A volume or host directory mounted there
+# that the user cannot write stops Fess from starting, or from writing some of its logs, and
+# docker logs does not always say why. The owner of the directory is left as it is.
+check_writable() {
+  for dir in "$@" ; do
+    if [[ -d "${dir}" ]] && ! su -s /bin/sh -c 'test -w "$0" && test -x "$0"' fess "${dir}" ; then
+      print_log WARN "${dir} is not writable by the fess user (uid 1001). Give that user write access to it."
+    fi
+  done
+}
+
 start_fess() {
   rm -f /usr/bin/java
   ln -s /opt/java/openjdk/bin/java /usr/bin/java
@@ -237,6 +248,8 @@ if [[ "x${FESS_PLUGINS}" != "x" ]] ; then
     print_log ERROR "Failed to create a temporary directory. No plugin of FESS_PLUGINS is installed."
   fi
 fi
+
+check_writable "${FESS_VAR_PATH:-/var/lib/fess}" "${FESS_LOG_PATH:-/var/log/fess}"
 
 start_fess
 trap stop_fess TERM INT
