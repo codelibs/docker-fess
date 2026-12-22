@@ -88,6 +88,10 @@ ENV FESS_APP_TYPE=docker
 # Set Fess version as a build argument
 ARG FESS_VERSION=15.11.0-SNAPSHOT
 
+# The version of Fess. Without this label an image keeps the one of its base image, which on
+# Ubuntu is the Ubuntu release.
+LABEL org.opencontainers.image.version="${FESS_VERSION}"
+
 # This ARG is used to bust the cache when needed
 ARG CACHEBUST=1
 

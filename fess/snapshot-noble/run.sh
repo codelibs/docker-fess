@@ -68,6 +68,12 @@ if [[ "x${FESS_JAVA_OPTS}" != "x" ]] ; then
   echo "FESS_JAVA_OPTS=\"${FESS_JAVA_OPTS}\"" >> /etc/default/fess
 fi
 
+# Fess does not read JAVA_OPTS and bin/fess.in.sh warns about it, but the init script discards
+# that output, so say it here. The value is left out, as it may hold a password.
+if [[ "x${JAVA_OPTS}" != "x" ]] ; then
+  print_log WARN "ignoring JAVA_OPTS; pass JVM parameters via FESS_JAVA_OPTS"
+fi
+
 if [[ "x${PING_RETRIES}" = "x" ]] ; then
   PING_RETRIES=5
 fi
@@ -104,6 +110,10 @@ download_plugin() {
     || [[ ${plugin_name} == fess-thumbnail-* ]] \
     || [[ ${plugin_name} == fess-crawler-* ]] \
     ; then
+    if [[ ${plugin_id} != *:?* ]] ; then
+      print_log ERROR "No version for plugin ${plugin_name} in FESS_PLUGINS. Expected <name>:<version>. Skipping it."
+      return
+    fi
     plugin_file="${plugin_name}-${plugin_version}.jar"
     if [[ ${plugin_version} == *-SNAPSHOT ]] ; then
       metadata_file="${temp_dir}/maven-metadata.$$"

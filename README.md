@@ -265,6 +265,8 @@ The full set the images understand:
 
 `FESS_CONF_PATH`, `FESS_OVERRIDE_CONF_PATH`, `FESS_LOG_PATH`, `FESS_TEMP_PATH` and `FESS_VAR_PATH` can be changed on the Alpine images (`15.10.0`, `15.10.0-slim`, `15.9.0`, `15.9.0-slim`, `snapshot`, `snapshot-slim`) only. The Noble and AL2023 images, slim or not, assign them from `/etc/default/fess` (`/etc/sysconfig/fess` on AL2023) when Fess starts, so a value passed with `-e` is ignored there.
 
+Fess writes to `/var/lib/fess` and `/var/log/fess` as the `fess` user (uid 1001), so a volume or host directory mounted on one of them has to be writable by that user, for example after `chown 1001:1001` on the host directory. A named volume that starts empty takes the owner from the image. The Noble images, slim or not, change the owner of these two directories at start. The other images leave the owner as it is; of those, `snapshot`, `snapshot-slim`, `snapshot-al2023` and `snapshot-slim-al2023` log a warning that names the directory.
+
 The health check builds its URL from `FESS_PORT` and `FESS_CONTEXT_PATH`, so moving Fess to another port or context path does not make the container report unhealthy.
 
 Startup is counted separately from an outage. Fess has not answered yet while it is still starting, and on a loaded host that takes longer than a running instance ever goes unanswered; counting those probes against `PING_RETRIES` used to kill a container that was only slow to come up. With the defaults, Fess has ten minutes to answer for the first time, and five consecutive failed probes after that end the container.

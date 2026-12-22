@@ -68,6 +68,12 @@ if [[ "x${FESS_JAVA_OPTS}" != "x" ]] ; then
   echo "FESS_JAVA_OPTS=\"${FESS_JAVA_OPTS}\"" >> /etc/sysconfig/fess
 fi
 
+# Fess does not read JAVA_OPTS and bin/fess.in.sh warns about it, but the init script discards
+# that output, so say it here. The value is left out, as it may hold a password.
+if [[ "x${JAVA_OPTS}" != "x" ]] ; then
+  print_log WARN "ignoring JAVA_OPTS; pass JVM parameters via FESS_JAVA_OPTS"
+fi
+
 if [[ "x${PING_RETRIES}" = "x" ]] ; then
   PING_RETRIES=5
 fi
@@ -104,6 +110,10 @@ download_plugin() {
     || [[ ${plugin_name} == fess-thumbnail-* ]] \
     || [[ ${plugin_name} == fess-crawler-* ]] \
     ; then
+    if [[ ${plugin_id} != *:?* ]] ; then
+      print_log ERROR "No version for plugin ${plugin_name} in FESS_PLUGINS. Expected <name>:<version>. Skipping it."
+      return
+    fi
     plugin_file="${plugin_name}-${plugin_version}.jar"
     if [[ ${plugin_version} == *-SNAPSHOT ]] ; then
       metadata_file="${temp_dir}/maven-metadata.$$"
@@ -144,6 +154,17 @@ download_plugin() {
   else
     print_log ERROR "Unrecognized plugin ${plugin_id} in FESS_PLUGINS. Expected <name>:<version>, where <name> starts with fess-crawler-, fess-ds-, fess-ingest-, fess-llm-, fess-script-, fess-sso-, fess-storage-, fess-thumbnail- or fess-webapp-. Skipping it."
   fi
+}
+
+# Fess writes into these directories as the fess user. A volume or host directory mounted there
+# that the user cannot write stops Fess from starting, or from writing some of its logs, and
+# docker logs does not always say why. The owner of the directory is left as it is.
+check_writable() {
+  for dir in "$@" ; do
+    if [[ -d "${dir}" ]] && ! su -s /bin/sh -c 'test -w "$0" && test -x "$0"' fess "${dir}" ; then
+      print_log WARN "${dir} is not writable by the fess user (uid 1001). Give that user write access to it."
+    fi
+  done
 }
 
 start_fess() {
@@ -251,6 +272,8 @@ if [[ "x${FESS_PLUGINS}" != "x" ]] ; then
     print_log ERROR "Failed to create a temporary directory. No plugin of FESS_PLUGINS is installed."
   fi
 fi
+
+check_writable /var/lib/fess /var/log/fess
 
 start_fess
 trap stop_fess TERM INT
