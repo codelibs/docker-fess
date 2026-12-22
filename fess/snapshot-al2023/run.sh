@@ -68,6 +68,12 @@ if [[ "x${FESS_JAVA_OPTS}" != "x" ]] ; then
   echo "FESS_JAVA_OPTS=\"${FESS_JAVA_OPTS}\"" >> /etc/sysconfig/fess
 fi
 
+# Fess does not read JAVA_OPTS and bin/fess.in.sh warns about it, but the init script discards
+# that output, so say it here. The value is left out, as it may hold a password.
+if [[ "x${JAVA_OPTS}" != "x" ]] ; then
+  print_log WARN "ignoring JAVA_OPTS; pass JVM parameters via FESS_JAVA_OPTS"
+fi
+
 if [[ "x${PING_RETRIES}" = "x" ]] ; then
   PING_RETRIES=5
 fi
