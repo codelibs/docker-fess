@@ -237,10 +237,21 @@ main() {
   done
 
   local version="${FESS_VERSION:-$DEFAULT_VERSION}"
-  local port="${FESS_HTTP_PORT:-8080}"
-  local project="${FESS_PROJECT_NAME:-$DEFAULT_PROJECT}"
+  local port="${FESS_HTTP_PORT:-}"
+  local project="${FESS_PROJECT_NAME:-}"
   local os_port="${FESS_OPENSEARCH_PORT:-}"
   local timeout="${FESS_WAIT_TIMEOUT:-300}"
+  # A re-run with --force keeps the project name and the ports of the earlier run, unless they are
+  # given again. Otherwise it would start a second stack under the default name.
+  if [ "$force" -eq 1 ] && [ -f "$dir/compose-install.yaml" ]; then
+    if [ -z "$project" ] && [ -f "$dir/.env" ]; then
+      project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$dir/.env")"
+    fi
+    [ -n "$port" ] || port="$(sed -n 's/^ *- "\([0-9]*\):8080"$/\1/p' "$dir/compose-install.yaml")"
+    [ -n "$os_port" ] || os_port="$(sed -n 's/^ *- "127\.0\.0\.1:\([0-9]*\):9200"$/\1/p' "$dir/compose-install.yaml")"
+  fi
+  port="${port:-8080}"
+  project="${project:-$DEFAULT_PROJECT}"
 
   # Only a released N.N.N is accepted, so that "main" or "latest" can never name the files or the image.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "FESS_VERSION must be a released version such as $DEFAULT_VERSION (got '$version')."

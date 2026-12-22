@@ -50,7 +50,7 @@ A new installation also gets a random cipher key, stored as `FESS_CIPHER_KEY` in
 
 Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`).
 
-The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. Run `bash install.sh --help` for the options. These environment variables change the defaults:
+The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. A run with `--force` keeps the project name and the ports of that install unless the variables below set them again. Run `bash install.sh --help` for the options. These environment variables change the defaults:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
