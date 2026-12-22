@@ -175,12 +175,20 @@ fess_running() {
 # Stop Fess and exit when the container is asked to stop. This script is PID 1, which has no
 # default action for SIGTERM, so without a handler `docker stop` waits out its timeout and
 # kills the JVM with SIGKILL. A shell runs a trap only between commands, which is why
-# wait_interval sleeps in the background and waits for it. /etc/init.d/fess stop sends SIGTERM
-# to the daemon and returns once it has exited; 143 is the status of a process ended by it.
+# wait_interval sleeps in the background and waits for it. 143 is the status of a process
+# ended by SIGTERM.
 stop_fess() {
   trap '' TERM INT
   print_log INFO "Stopping Fess service."
-  /etc/init.d/fess stop > /dev/null 2>&1
+  # The Fess daemon belongs to the fess user. Root without CAP_KILL cannot signal it, and
+  # /etc/init.d/fess stop does not report that. So send the signal here, as the fess user when
+  # root may not, and remove the PID file as the init script would.
+  fess_pid=$(pgrep -o -u fess -f org.codelibs.fess.FessBoot)
+  kill -TERM "${fess_pid}" 2> /dev/null || su -s /bin/sh -c "kill -TERM ${fess_pid}" fess 2> /dev/null
+  while fess_running ; do
+    sleep 1
+  done
+  rm -f /var/run/fess/fess.pid
   exit 143
 }
 
