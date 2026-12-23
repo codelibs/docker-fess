@@ -6,7 +6,11 @@ Docker Compose for Fess with Vanilla OpenSearch
 This repository provides compose files for running Fess and OpenSearch with Docker Compose.
 
 **Note:** in this “vanilla” configuration, we do *not* install any of the OpenSearch plugins that Fess normally relies on.
-As a result, Fess’s built-in dictionary management features will *not* be available under this setup.
+The image in `opensearch/` only adds plugins that OpenSearch publishes. As a result, under this setup:
+
+* Fess’s built-in dictionary management features are *not* available.
+* Near-duplicate detection (minhash) and the collapsing of similar results are *not* available.
+* Japanese, Korean and Simplified Chinese are analyzed with the stock Kuromoji, Nori and SmartCN analyzers, and there is no Vietnamese or Traditional Chinese analyzer.
 
 ## Usage
 

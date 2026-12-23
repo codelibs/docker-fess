@@ -125,7 +125,7 @@ docker volume rm compose_search01_data compose_search01_dictionary
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `SEARCH_ENGINE_HTTP_URL` | `http://search01:9200` | Backend search engine URL |
-| `SEARCH_ENGINE_TYPE` | (none) | Set to `vanilla` (Fess 15.9 or later; `cloud` on earlier releases) for a plain OpenSearch without the Fess plugins, as `vanilla/` does. That mode loses the Japanese analyzers, minhash near-duplicate detection, result collapsing and the dictionary admin UI |
+| `SEARCH_ENGINE_TYPE` | (none) | Set to `vanilla` (Fess 15.9 or later; `cloud` on earlier releases) for a plain OpenSearch without the Fess plugins, as `vanilla/` does. It needs the `analysis-kuromoji`, `analysis-nori`, `analysis-smartcn` and k-NN plugins. That mode analyzes Japanese, Korean and Simplified Chinese with these stock analyzers instead of the Fess ones, has no Vietnamese or Traditional Chinese analyzer, and loses minhash near-duplicate detection, the collapsing of similar results and the dictionary admin UI |
 | `SEARCH_ENGINE_USERNAME` | (none) | Username, when the search engine requires authentication |
 | `SEARCH_ENGINE_PASSWORD` | (none) | Password, when the search engine requires authentication |
 | `FESS_DICTIONARY_PATH` | `/usr/share/opensearch/config/dictionary/` | Path to dictionary files |
