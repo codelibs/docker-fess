@@ -24,7 +24,7 @@ services:
     volumes:
       - search01_data:/usr/share/opensearch/data
     ports:
-      - 9200:9200
+      - "127.0.0.1:9200:9200"
     networks:
       - search_net
     logging:

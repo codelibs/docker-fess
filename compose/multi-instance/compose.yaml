@@ -24,7 +24,7 @@ services:
       - searchdata01:/usr/share/opensearch/data
       - searchdict01:/usr/share/opensearch/config/dictionary
     ports:
-      - 9200:9200
+      - "127.0.0.1:9200:9200"
     networks:
       - search_net
     logging:
