@@ -19,6 +19,7 @@ For Linux users, please see [Installing Compose V2](https://docs.docker.com/comp
 | `compose-ollama.yaml` | Ollama LLM service with NVIDIA GPU support |
 | `compose-gemini.yaml` | Google Gemini LLM (cloud API) for AI/RAG Chat |
 | `compose-openai.yaml` | OpenAI LLM (cloud API) for AI/RAG Chat |
+| `compose-mcp.yaml` | MCP server for claude.ai and ChatGPT, with sign-in to Fess |
 
 Three further stacks live in their own directories and are run from there:
 
@@ -79,6 +80,28 @@ The OpenAI overlay installs the `fess-llm-openai` plugin via `FESS_PLUGINS`,
 sets `rag.chat.enabled=true` and `rag.llm.name=openai`, and passes the API key
 as the environment variable `FESS_CONFIG_RAG_LLM_OPENAI_API_KEY` (Fess 15.10 or later).
 Override the model with `OPENAI_MODEL` (default: `gpt-5.4-mini`).
+
+### Fess with OpenSearch as an MCP Server (claude.ai, ChatGPT)
+
+```bash
+export MCP_PUBLIC_URL="https://fess.example.com"  # the public https URL of this Fess, on port 443
+docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-mcp.yaml up -d
+```
+
+The MCP overlay installs the `fess-webapp-mcp` plugin via `FESS_PLUGINS` and lets users of claude.ai and ChatGPT
+(Experimental) search Fess with their own permissions, after they sign in to Fess. Add `$MCP_PUBLIC_URL/mcp` to the
+service as a custom connector. **Search results and document text are sent to that service**; set `MCP_REDIRECT_URIS`
+to allow only one of them.
+
+It does not provide HTTPS: put a reverse proxy with a certificate in front of port 8080.
+
+- Set `MCP_TRUSTED_PROXIES` to the IP address Fess sees for the proxy, or all users share the sign-in limits. Until it
+  is set, the Fess log names the address in a warning about `rate.limit.trusted.proxies` once the proxy sends
+  `X-Forwarded-For`.
+- Keep port 8080 itself closed to the network, and sign in through the https URL: the session cookie is sent over
+  https only.
+- Only a few paths have to be reachable from the internet; see
+  [Web-hosted clients](https://github.com/codelibs/fess-webapp-mcp#web-hosted-clients).
 
 ### Fess Snapshot Builds
 
@@ -159,6 +182,7 @@ echo 'vm.max_map_count=262144' | sudo tee -a /etc/sysctl.conf
 ### Combining Multiple Services
 
 When using multiple overlay files that set `FESS_JAVA_OPTS`, the last file's value takes precedence. If you need to combine options from multiple services (e.g., Ollama + OCR), create a custom compose file with merged `FESS_JAVA_OPTS`.
+The same holds for `FESS_PLUGINS`: list every plugin in one value, separated by spaces.
 
 Example for Ollama + OCR:
 
