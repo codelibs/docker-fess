@@ -24,7 +24,7 @@ services:
       - search01_data:/usr/share/opensearch/data
       - search01_dictionary:/usr/share/opensearch/config/dictionary
     ports:
-      - 9200:9200
+      - "127.0.0.1:9200:9200"
     networks:
       - search_net
     logging:
@@ -59,7 +59,7 @@ services:
       - search02_data:/usr/share/opensearch/data
       - search02_dictionary:/usr/share/opensearch/config/dictionary
     ports:
-      - 9201:9200
+      - "127.0.0.1:9201:9200"
     networks:
       - search_net
     logging:
@@ -96,7 +96,7 @@ services:
       - search03_data:/usr/share/opensearch/data
       - search03_dictionary:/usr/share/opensearch/config/dictionary
     ports:
-      - 9202:9200
+      - "127.0.0.1:9202:9200"
     networks:
       - search_net
     logging:
@@ -134,7 +134,7 @@ services:
       - search04_data:/usr/share/opensearch/data
       - search04_dictionary:/usr/share/opensearch/config/dictionary
     ports:
-      - 9203:9200
+      - "127.0.0.1:9203:9200"
     networks:
       - search_net
     logging:
@@ -173,7 +173,7 @@ services:
       - search05_data:/usr/share/opensearch/data
       - search05_dictionary:/usr/share/opensearch/config/dictionary
     ports:
-      - 9204:9200
+      - "127.0.0.1:9204:9200"
     networks:
       - search_net
     logging:
