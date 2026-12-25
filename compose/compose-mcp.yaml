@@ -1,0 +1,21 @@
+# MCP server for claude.ai and ChatGPT, with sign-in to Fess (OAuth)
+# Usage:
+#   export MCP_PUBLIC_URL="https://fess.example.com"
+#   docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-mcp.yaml up -d
+# Then add ${MCP_PUBLIC_URL}/mcp to the service as a custom connector.
+#
+# This file does not provide HTTPS. Put a reverse proxy with a certificate in front of port 8080.
+#   MCP_PUBLIC_URL       public https URL of Fess, on port 443 (required)
+#   MCP_REDIRECT_URIS    services that may connect; search results and document text are sent to them
+#   MCP_TRUSTED_PROXIES  IP address Fess sees for the reverse proxy; without it all users share the sign-in limits
+services:
+  fess01:
+    environment:
+      - "FESS_PLUGINS=fess-webapp-mcp:15.10.1"
+      # Environment variables, not FESS_JAVA_OPTS: another overlay that sets FESS_JAVA_OPTS would drop the
+      # sign-in and leave /mcp open to anyone.
+      - "FESS_SYSTEM_MCP_AUTH_MODE=fess_oauth"
+      - "FESS_SYSTEM_MCP_OAUTH_SERVER_ISSUER=${MCP_PUBLIC_URL:?set the public https URL of Fess}"
+      - "FESS_SYSTEM_MCP_OAUTH_SERVER_ALLOWED_REDIRECT_URIS=${MCP_REDIRECT_URIS-https://claude.ai/api/mcp/auth_callback,https://chatgpt.com/connector_platform_oauth_redirect}"
+      - "FESS_CONFIG_SESSION_COOKIE_SECURE=true"
+      - "FESS_CONFIG_RATE_LIMIT_TRUSTED_PROXIES=${MCP_TRUSTED_PROXIES:-}"
