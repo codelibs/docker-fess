@@ -27,8 +27,8 @@
 #   --ai      Turn on the AI search mode (experimental in Fess) with an Ollama that is already
 #             running, by default the one on this machine. The model has to be pulled before.
 #
-# The script never uses sudo and never changes a kernel setting: on Linux it only reads
-# vm.max_map_count and tells you the command to run when the value is too low.
+# The script never uses sudo, never installs or starts software and never changes a kernel setting.
+# When Docker or the host is not ready, it says what is wrong and which commands fix it.
 #
 # Environment overrides:
 #   FESS_VERSION          Released version, N.N.N, 15.10.0 or later (default: 15.10.0). Earlier versions
@@ -123,14 +123,160 @@ port_in_use() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
 
+os_name() {
+  case "$(uname -s)" in
+    Linux) echo linux ;;
+    Darwin) echo mac ;;
+    *) echo other ;;
+  esac
+}
+
+# Quotes $1 for the shell when it needs it.
+quote_arg() {
+  case "$1" in
+    '' | *[!A-Za-z0-9._/:=-]*) printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# Prints the command that runs this installer again with the same options, plus $@.
+rerun_command() {
+  local self="${BASH_SOURCE[0]:-}" args="" arg extra
+  for arg in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
+    args="$args $(quote_arg "$arg")"
+  done
+  for extra in "$@"; do
+    case " $args " in
+      *" $extra "*) ;;
+      *) args="$args $extra" ;;
+    esac
+  done
+  if [ -n "$self" ] && [ -f "$self" ]; then
+    printf 'bash %s%s' "$(quote_arg "$self")" "$args"
+  elif [ -n "$args" ]; then
+    printf 'curl -fsSL %s/main/install.sh | bash -s --%s' "$REPO_RAW" "$args"
+  else
+    printf 'curl -fsSL %s/main/install.sh | bash' "$REPO_RAW"
+  fi
+}
+
+# Stops with the problem $1 and the remaining arguments as the way to fix it. The installer itself
+# never installs, starts or configures anything on the host.
+die_env() {
+  local problem="$1" line
+  shift
+  {
+    printf 'ERROR: %s\n\nHow to fix it:\n' "$problem"
+    for line in "$@"; do
+      printf '    %s\n' "$line"
+    done
+    printf '\nThen run the installer again (with the same FESS_ variables, if you set any):\n'
+    printf '    %s\n' "$(rerun_command)"
+  } >&2
+  exit 1
+}
+
+# The commands that make the Homebrew Compose plugin visible to docker.
+compose_link_commands() {
+  COMPOSE_LINK=(
+    'mkdir -p ~/.docker/cli-plugins'
+    'ln -sfn $(brew --prefix)/opt/docker-compose/bin/docker-compose ~/.docker/cli-plugins/docker-compose'
+  )
+}
+
+docker_missing() {
+  local -a fix
+  case "$1" in
+    linux)
+      fix=(
+        "Install Docker Engine (it includes the Compose plugin). One way is Docker's script:"
+        '  curl -fsSL https://get.docker.com -o get-docker.sh'
+        '  sudo sh get-docker.sh'
+        'Or follow the steps for your distribution: https://docs.docker.com/engine/install/'
+      )
+      ;;
+    mac)
+      fix=(
+        'Install Docker Desktop: https://docs.docker.com/desktop/setup/install/mac-install/'
+        'Docker Desktop needs a paid subscription for larger companies:'
+        '  https://docs.docker.com/subscription-billing/desktop-license/'
+      )
+      if command -v brew >/dev/null 2>&1; then
+        compose_link_commands
+        fix+=(
+          'Or use Colima (free and open source):'
+          '  brew install colima docker docker-compose'
+          "  ${COMPOSE_LINK[0]}"
+          "  ${COMPOSE_LINK[1]}"
+          '  colima start --memory 4'
+        )
+      fi
+      ;;
+    *) fix=('Install Docker: https://docs.docker.com/get-docker/') ;;
+  esac
+  die_env "docker was not found." "${fix[@]}"
+}
+
+# $1 is the OS, $2 what docker said.
+docker_unreachable() {
+  local os="$1" said="${2%%$'\n'*}"
+  local -a fix=()
+  local app="${FESS_DOCKER_APP:-/Applications/Docker.app}"
+  if [ "$os" = linux ] && [[ "$2" == *"permission denied"* ]]; then
+    die_env "Your user may not use Docker. Docker said: $said" \
+      'Add your user to the docker group:' \
+      '  sudo usermod -aG docker $USER' \
+      'Then log out and log in again (or restart the machine).' \
+      'Note: members of the docker group have root-level access to this machine.'
+  fi
+  case "$os" in
+    mac)
+      if [ -d "$app" ]; then
+        fix+=('Start Docker Desktop, and wait until it says that it is running:' '  open -a Docker')
+      fi
+      if command -v colima >/dev/null 2>&1; then
+        fix+=('Start Colima:' '  colima start')
+      fi
+      [ ${#fix[@]} -gt 0 ] || fix=('Start Docker Desktop (open -a Docker) or Colima (colima start).')
+      ;;
+    *)
+      fix=(
+        'Start the Docker daemon:'
+        '  sudo systemctl enable --now docker'
+        'Rootless Docker:'
+        '  systemctl --user start docker'
+        "On WSL with Docker Desktop, turn on WSL integration for this distribution in Docker Desktop's settings."
+      )
+      ;;
+  esac
+  die_env "Cannot talk to the Docker daemon. Docker said: $said" "${fix[@]}"
+}
+
+# $1 is the OS, $2 the problem.
+compose_unusable() {
+  local -a fix
+  case "$1" in
+    mac)
+      fix=('Update Docker Desktop.')
+      if command -v brew >/dev/null 2>&1; then
+        compose_link_commands
+        fix+=('Or, with Colima:' '  brew install docker-compose' "  ${COMPOSE_LINK[0]}" "  ${COMPOSE_LINK[1]}")
+      fi
+      ;;
+    *) fix=('Install or update the Compose plugin: https://docs.docker.com/compose/install/linux/') ;;
+  esac
+  die_env "$2" "${fix[@]}"
+}
+
 check_docker() {
-  command -v docker >/dev/null 2>&1 || die "docker was not found. Install Docker first: https://docs.docker.com/get-docker/"
+  local os v said
+  os="$(os_name)"
   command -v curl >/dev/null 2>&1 || die "curl was not found. Install curl first."
-  docker info >/dev/null 2>&1 || die "Cannot talk to the Docker daemon. Start Docker, or check that your user may use it."
-  local v
-  v="$(docker compose version --short 2>/dev/null)" || die "The Docker Compose plugin was not found. See https://docs.docker.com/compose/install/"
+  command -v docker >/dev/null 2>&1 || docker_missing "$os"
+  said="$(docker info 2>&1 >/dev/null)" || docker_unreachable "$os" "$said"
+  v="$(docker compose version --short 2>/dev/null)" || compose_unusable "$os" "The Docker Compose plugin was not found."
   v="${v#v}"
-  version_ge "$v" "$MIN_COMPOSE" || die "Docker Compose $v is too old; this script needs $MIN_COMPOSE or later."
+  version_ge "$v" "$MIN_COMPOSE" || compose_unusable "$os" "Docker Compose $v is too old; this script needs $MIN_COMPOSE or later."
 }
 
 # Reads vm.max_map_count on a Linux host. It only reads; it never sets the value.
@@ -321,8 +467,12 @@ run_sample() (
   FESS_ACCESS_TOKEN="$token" FESS_URL="http://localhost:$port" FESS_SAMPLE_URL="$site" bash "$script" </dev/null
 )
 
+# The options as given, for the command that runs the installer again.
+ORIG_ARGS=()
+
 main() {
   local dir="fess-docker" force=0 sample=0 ai=0
+  ORIG_ARGS=(${1+"$@"})
   while [ $# -gt 0 ]; do
     case "$1" in
       --dir)
