@@ -48,7 +48,13 @@ Fess reads this password only when it creates its user data. Running the script 
 
 A new installation also gets a random cipher key, stored as `FESS_CIPHER_KEY` in the same `.env` file. Fess encrypts the passwords it saves with it, such as those of crawl configurations, and needs it at every start. Keep `.env` as long as the data: without the same key those values cannot be read, and another Fess that uses the same OpenSearch needs the same key. Running the script again with `--force` keeps the key. If the data volume already exists and `.env` has no key, the script sets none.
 
-Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`).
+Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. To have something to search right away, add `--sample`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample
+```
+
+The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`). With `--sample`, a downloaded `install.sh` also fetches `sample-crawl.sh` from `main` and runs it.
 
 The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. A run with `--force` keeps the project name and the ports of that install unless the variables below set them again. Run `bash install.sh --help` for the options. These environment variables change the defaults:
 
@@ -58,15 +64,37 @@ The files go into a new `fess-docker` directory. The script refuses a directory 
 | `FESS_HTTP_PORT` | `8080` | Host port for Fess |
 | `FESS_PROJECT_NAME` | `fess` | Compose project name; any other name also prefixes the container names, so stacks can coexist |
 | `FESS_OPENSEARCH_PORT` | (not published) | Publish OpenSearch on `127.0.0.1:<port>`. By default the installer publishes no OpenSearch port: Fess reaches it over the Compose network, and the OpenSearch of this stack has its security plugin disabled |
-| `FESS_WAIT_TIMEOUT` | `300` | Seconds to wait for Fess after the containers start |
+| `FESS_WAIT_TIMEOUT` | `300` | Seconds to wait for Fess after the containers start. When set, `--sample` also waits this long for its first result (180 otherwise) |
+| `FESS_SAMPLE_URL` | the administrator guide | Start page of `--sample` |
+| `FESS_OLLAMA_URL` | `http://host.docker.internal:11434` | Ollama URL as the Fess container reaches it, with `--ai` |
+| `FESS_OLLAMA_MODEL` | `gemma4:e4b` | Ollama model, with `--ai` |
 
 ```bash
 FESS_HTTP_PORT=9080 FESS_PROJECT_NAME=fess-test bash install.sh --dir fess-test
 ```
 
-`compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name, initial password, cipher key) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
+`compose.yaml` and `compose-opensearch3.yaml` in the new directory are the unmodified files of the tag. The script keeps its own settings (port, project name, initial password, cipher key, AI search mode) in `compose-install.yaml` and `.env`, so from that directory plain `docker compose ps` and `docker compose down` address the stack (`down -v` also deletes the index).
 
-Nothing is indexed yet. Add a crawl configuration in the admin console (see [Basic Search Setup](#basic-search-setup)).
+Without `--sample`, nothing is indexed yet. Add a crawl configuration in the admin console (see [Basic Search Setup](#basic-search-setup)).
+
+### Sample Data (`--sample`)
+
+`bash install.sh --sample` crawls the [Fess administrator guide](https://fess.codelibs.org/stable/admin/index.html) after the start (at most 50 pages, one request per second) and reports when a search returns results. The crawl goes on in the background for about a minute. `FESS_SAMPLE_URL` names another start page; only links below its directory are followed, so crawl only sites you are permitted to crawl.
+
+It starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one. To create the crawl configuration, the script writes an admin API access token into the search engine and deletes it before it ends; the token expires after an hour in any case. The crawl configuration, named `Sample: ...`, stays until you delete it.
+
+### AI Search Mode (`--ai`)
+
+[AI search mode](https://fess.codelibs.org/stable/config/rag-chat.html) answers questions from your search results. It is experimental and off by default. With [Ollama](https://ollama.com/download) running on the same machine:
+
+```bash
+ollama pull gemma4:e4b
+bash install.sh --sample --ai
+```
+
+The chat is then at http://localhost:8080/chat. The script installs the `fess-llm-ollama` plugin and points it at `http://host.docker.internal:11434`. `FESS_OLLAMA_URL` and `FESS_OLLAMA_MODEL` choose another server or model; a run with `--force` keeps them. To turn the mode off again, delete the two `FESS_OLLAMA_` lines in `.env` and run the script with `--force`.
+
+On Linux, Ollama listens on `127.0.0.1` only, which a container cannot reach. Set `OLLAMA_HOST` to the address of the Docker bridge (`docker network inspect bridge`; usually `172.17.0.1`) and restart Ollama. Ollama has no authentication, so do not open it to untrusted networks. The script warns when the Fess container cannot reach it.
 
 ### Prerequisites
 
@@ -139,7 +167,7 @@ docker compose -f compose.yaml -f compose-cluster.yaml up -d
 
 ### Sample Crawl (optional)
 
-To see search results before you configure a crawl of your own, `sample-crawl.sh` indexes three files that ship inside the Fess image (`/usr/share/fess/README.md`, `NOTICE` and `LICENSE`). It reads no website. It creates one File System crawl configuration (depth 0, at most 10 accesses, one thread) through the Admin API and starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one.
+`install.sh --sample` (above) does this without any manual step, with web pages. For a stack you started another way, `sample-crawl.sh` indexes three files that ship inside the Fess image (`/usr/share/fess/README.md`, `NOTICE` and `LICENSE`). It reads no website. It creates one File System crawl configuration (depth 0, at most 10 accesses, one thread) through the Admin API and starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one.
 
 The Admin API needs an access token, so this takes a few manual steps first:
 
@@ -151,7 +179,7 @@ The Admin API needs an access token, so this takes a few manual steps first:
 FESS_ACCESS_TOKEN=<token> bash sample-crawl.sh
 ```
 
-When it reports hits, search for `apache` at http://localhost:8080/ (it matches the three files). `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait. Delete the token in the admin console when you are done. The script was checked against the Fess 15.9.0 and 15.10.0 images.
+When it reports hits, search for `apache` at http://localhost:8080/ (it matches the three files). `FESS_URL` (default `http://localhost:8080`) and `FESS_WAIT_TIMEOUT` (default 180 seconds) change the target and the wait, and `FESS_SAMPLE_URL` crawls web pages below that URL instead of the three files. Delete the token in the admin console when you are done. The script was checked against the Fess 15.9.0 and 15.10.0 images.
 
 ### Image Variants
 
