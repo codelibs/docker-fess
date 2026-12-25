@@ -65,6 +65,10 @@
 #
 set -euo pipefail
 
+# The path of this file, or empty when it is piped into bash. Read here, outside any function:
+# inside one, bash 5.3 gives the path of the shell for a piped script.
+readonly SCRIPT_PATH="${BASH_SOURCE[0]:-}"
+
 # Bump this with the image tags in compose/compose.yaml when a docker-fess release tag is cut.
 # The tag vN.N.N has to exist, because the Compose files are downloaded from it.
 readonly DEFAULT_VERSION="15.10.0"
@@ -177,7 +181,7 @@ quote_arg() {
 
 # Prints the command that runs this installer again with the same options, plus $@.
 rerun_command() {
-  local self="${BASH_SOURCE[0]:-}" args="" arg extra
+  local args="" arg extra
   for arg in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
     args="$args $(quote_arg "$arg")"
   done
@@ -187,8 +191,8 @@ rerun_command() {
       *) args="$args $extra" ;;
     esac
   done
-  if [ -n "$self" ] && [ -f "$self" ]; then
-    printf 'bash %s%s' "$(quote_arg "$self")" "$args"
+  if [ -f "$SCRIPT_PATH" ]; then
+    printf 'bash %s%s' "$(quote_arg "$SCRIPT_PATH")" "$args"
   elif [ -n "$args" ]; then
     printf 'curl -fsSL %s/main/install.sh | bash -s --%s' "$REPO_RAW" "$args"
   else
@@ -772,11 +776,10 @@ delete_sample_token() {
 # token however the function ends.
 run_crawl() (
   dir="$1" url="$2" site="$3" files="$4"
-  here="${BASH_SOURCE[0]:-}"
   script="$dir/sample-crawl.sh"
   # A clone has the script next to install.sh; a downloaded install.sh fetches it.
-  if [ -f "$here" ] && [ -f "$(dirname "$here")/sample-crawl.sh" ]; then
-    source="$(dirname "$here")/sample-crawl.sh"
+  if [ -f "$SCRIPT_PATH" ] && [ -f "$(dirname "$SCRIPT_PATH")/sample-crawl.sh" ]; then
+    source="$(dirname "$SCRIPT_PATH")/sample-crawl.sh"
     [ "$source" -ef "$script" ] || cp "$source" "$script" || exit 1
   else
     curl -fsSL "$REPO_RAW/main/sample-crawl.sh" -o "$script" || die "Could not download sample-crawl.sh."

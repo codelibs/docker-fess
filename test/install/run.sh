@@ -143,7 +143,7 @@ EOF
   if [ "${STUB_COLIMA:-0}" = 1 ]; then
     printf '#!/bin/bash\necho "colima $*" >>"$CALLS"\n' >"$bin/colima"
   fi
-  chmod +x "$bin"/*
+  find "$bin" -type f -exec chmod +x {} +
 }
 
 # ---------------------------------------------------------------- helpers
