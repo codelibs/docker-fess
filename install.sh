@@ -28,6 +28,9 @@
 #             Crawl the documents in the local folder DIR, which is mounted read-only into the Fess
 #             container. Names that start with "." are skipped. Search results let the reader
 #             download the files, so Fess then listens on 127.0.0.1 only.
+#   --uninstall
+#             Delete the stack of the install directory: containers, the data volumes with the index
+#             and the settings, and the files this script made. It asks first. Docker images stay.
 #   --ai [PROVIDER]
 #             Turn on the AI search mode (experimental in Fess). PROVIDER is one of
 #               ollama  (default) an Ollama that is already running, by default the one on this
@@ -91,6 +94,7 @@ readonly SAMPLE_TOKEN_DOC="/fess_config.access_token/_doc/install-sh-sample"
 usage() {
   cat <<EOF
 Usage: bash install.sh [--dir DIR] [--force] [--sample] [--files DIR] [--ai [PROVIDER]]
+       bash install.sh --uninstall [--dir DIR]
 
 Installs Fess and OpenSearch with Docker Compose into DIR (default: ./fess-docker).
 
@@ -105,6 +109,8 @@ Installs Fess and OpenSearch with Docker Compose into DIR (default: ./fess-docke
   --ai [PROVIDER]
               Turn on the AI search mode (experimental). PROVIDER is ollama (default, a running
               Ollama), openai or gemini (API key in OPENAI_API_KEY or GEMINI_API_KEY, or asked)
+  --uninstall Delete the containers, the index, the settings and the generated files of the
+              install in DIR, after you confirm it
   -h, --help  Show this help
 
 Environment overrides: FESS_VERSION, FESS_HTTP_PORT, FESS_BIND_ADDRESS, FESS_PROJECT_NAME, FESS_OPENSEARCH_PORT,
@@ -752,8 +758,40 @@ run_crawl() (
 # The options as given, for the command that runs the installer again.
 ORIG_ARGS=()
 
+# Deletes the stack of the install directory $1, after the user has typed "yes".
+uninstall() {
+  local dir="$1" project="" answer="" tty="${FESS_INSTALL_TTY:-/dev/tty}"
+  [ -f "$dir/compose-install.yaml" ] ||
+    die "'$dir' is not the directory of an install by this script (it has no compose-install.yaml). Name it with --dir."
+  # Without the project name, Compose would guess one from the directory and might delete another stack.
+  [ ! -f "$dir/.env" ] || project="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "$dir/.env")"
+  [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "$dir/.env does not name the Compose project, so nothing was deleted."
+  check_docker
+  cat <<EOF
+This deletes:
+  - the containers of the Compose project "$project"
+  - the volumes ${project}_search01_data and ${project}_search01_dictionary: the index, the crawl
+    settings and the users
+  - the files this script made in $dir
+Docker images and your own folders, such as one given to --files, are not touched.
+EOF
+  { exec 4<"$tty"; } 2>/dev/null || die "--uninstall asks for confirmation, so it needs a terminal."
+  printf 'Type "yes" to delete them: ' >&2
+  read -r answer <&4 || true
+  exec 4<&-
+  [ "$answer" = yes ] || die "Nothing was deleted."
+  compose_in "$dir" down -v --remove-orphans || die "Docker Compose could not remove the stack. The files in $dir are kept."
+  rm -f -- "$dir/compose.yaml" "$dir/compose-opensearch3.yaml" "$dir/compose-install.yaml" "$dir/.env" \
+    "$dir/sample-crawl.sh" "$dir/.up.log"
+  if rmdir -- "$dir" 2>/dev/null; then
+    info "Removed Fess and $dir."
+  else
+    info "Removed Fess. $dir holds other files, so it is kept."
+  fi
+}
+
 main() {
-  local dir="fess-docker" force=0 sample=0 ai_arg="" files_arg="" files_requested=0
+  local dir="fess-docker" force=0 sample=0 ai_arg="" files_arg="" files_requested=0 remove=0
   ORIG_ARGS=(${1+"$@"})
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -786,6 +824,10 @@ main() {
         esac
         shift
         ;;
+      --uninstall)
+        remove=1
+        shift
+        ;;
       -h | --help)
         usage
         exit 0
@@ -793,6 +835,12 @@ main() {
       *) die "Unknown option: $1 (try --help)" ;;
     esac
   done
+
+  if [ "$remove" -eq 1 ]; then
+    [ "$force$sample$files_requested$ai_arg" = 000 ] || die "--uninstall takes no other option than --dir."
+    uninstall "$dir"
+    return 0
+  fi
 
   # A re-run with --force keeps the Fess version of the earlier run, unless FESS_VERSION names one.
   local installed=""

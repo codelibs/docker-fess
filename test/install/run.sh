@@ -683,6 +683,79 @@ test_ai_defaults_match_compose() {
   done
 }
 
+# ---------------------------------------------------------------- tests: --uninstall
+
+# Installs, then runs --uninstall with $1 typed as the answer.
+uninstall_with_answer() {
+  run_install
+  echo "$1" >"$T/tty"
+  shift
+  FESS_INSTALL_TTY="$T/tty" run_install --uninstall "$@"
+}
+
+assert_nothing_uninstalled() {
+  assert_status 1
+  assert_not_called 'compose down'
+}
+
+test_uninstall_yes() {
+  uninstall_with_answer yes
+  assert_status 0
+  assert_contains 'fess_search01_data'
+  assert_called 'compose down -v --remove-orphans'
+  [ ! -e "$T/work/fess-docker" ] || fail 'the directory is left'
+}
+
+test_uninstall_no() {
+  uninstall_with_answer y
+  assert_nothing_uninstalled
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_CIPHER_KEY='
+}
+
+test_uninstall_no_tty() {
+  run_install
+  run_install --uninstall
+  assert_nothing_uninstalled
+  assert_contains 'terminal'
+}
+
+test_uninstall_not_an_install() {
+  mkdir -p "$T/work/fess-docker"
+  echo yes >"$T/tty"
+  FESS_INSTALL_TTY="$T/tty" run_install --uninstall
+  assert_nothing_uninstalled
+}
+
+test_uninstall_no_env() {
+  run_install
+  rm "$T/work/fess-docker/.env"
+  echo yes >"$T/tty"
+  FESS_INSTALL_TTY="$T/tty" run_install --uninstall
+  assert_nothing_uninstalled
+  assert_file_has "$T/$OVERRIDE" 'services:'
+}
+
+test_uninstall_with_other_options() {
+  uninstall_with_answer yes --sample
+  assert_nothing_uninstalled
+}
+
+test_uninstall_keeps_other_files() {
+  run_install
+  echo mine >"$T/work/fess-docker/notes.txt"
+  echo yes >"$T/tty"
+  FESS_INSTALL_TTY="$T/tty" run_install --uninstall
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/notes.txt" 'mine'
+  [ ! -e "$T/work/fess-docker/.env" ] || fail '.env is left'
+}
+
+test_uninstall_down_fails() {
+  STUB_DOWN_FAIL=1 uninstall_with_answer yes
+  assert_status 1
+  assert_file_has "$T/work/fess-docker/.env" 'COMPOSE_PROJECT_NAME=fess'
+}
+
 # ---------------------------------------------------------------- runner
 
 main() {
