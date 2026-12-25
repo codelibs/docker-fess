@@ -1,0 +1,46 @@
+name: Install script
+
+# Runs install.sh as a user would on a Linux host. The Compose files come from the released
+# docker-fess tag that install.sh names, so changes under compose/ are not covered here.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'install.sh'
+      - 'sample-crawl.sh'
+      - '.github/workflows/install-test.yml'
+  pull_request:
+    paths:
+      - 'install.sh'
+      - 'sample-crawl.sh'
+      - '.github/workflows/install-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  install-sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Fess and crawl the sample pages
+        shell: bash
+        run: bash install.sh --sample --dir fess-ci 2>&1 | tee install.log
+      # A failed sample crawl is only a warning in install.sh, so check what it reported.
+      - name: Check that the sample pages were indexed
+        run: grep -F 'The crawl has indexed its first' install.log
+      - name: Check that the sample access token was deleted
+        working-directory: fess-ci
+        shell: bash
+        run: |
+          code=$(docker compose exec -T search01 curl -s -o /dev/null -w '%{http_code}' \
+            http://localhost:9200/fess_config.access_token/_doc/install-sh-sample)
+          echo "HTTP status of the token document: $code"
+          test "$code" = 404
+      - name: Show the container logs
+        if: failure()
+        working-directory: fess-ci
+        run: docker compose logs --tail 200
