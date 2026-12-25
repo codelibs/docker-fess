@@ -430,6 +430,34 @@ test_rerun_after_failure() {
   assert_equals "$before" "$(grep -E '^FESS_(INITIAL_PASSWORD|CIPHER_KEY)=' "$T/work/fess-docker/.env")"
 }
 
+test_unhealthy_is_waited_for() {
+  export STUB_STATE_search01='id1 running false 0 unhealthy' FESS_WAIT_TIMEOUT=30
+  run_install
+  assert_start_failed
+  assert_contains 'did not become healthy within 30s'
+  assert_contains 'FESS_WAIT_TIMEOUT'
+}
+
+test_unhealthy_fess_that_answers_succeeds() {
+  export STUB_STATE_fess01='id2 running false 0 unhealthy'
+  run_install
+  assert_status 0
+}
+
+test_jvm_option_is_not_out_of_memory() {
+  export STUB_STATE_search01='id1 exited false 0 none'
+  STUB_LOGS='JVM arguments [-XX:+HeapDumpOnOutOfMemoryError]' run_install
+  assert_start_failed
+  assert_not_contains 'at least 4 GB'
+}
+
+test_java_out_of_memory() {
+  export STUB_STATE_search01='id1 exited false 0 none'
+  STUB_LOGS='java.lang.OutOfMemoryError: Java heap space' run_install
+  assert_start_failed
+  assert_contains 'at least 4 GB'
+}
+
 # ---------------------------------------------------------------- tests: versions
 
 test_force_keeps_version() {
@@ -459,6 +487,121 @@ test_force_refuses_downgrade() {
   assert_contains 'Downgrading'
   assert_file_has "$T/work/fess-docker/compose.yaml" 'fess:15.11.0'
   assert_equals "$(cat "$T/env.before")" "$(cat "$T/work/fess-docker/.env")"
+}
+
+# ---------------------------------------------------------------- tests: --files
+
+# Creates $T/$1 with one file and sets DOCS to its resolved path.
+make_docs() {
+  mkdir -p "$T/$1"
+  echo hello >"$T/$1/a.txt"
+  DOCS="$(cd "$T/$1" && pwd -P)"
+}
+
+readonly OVERRIDE=work/fess-docker/compose-install.yaml
+
+test_files_binds_localhost() {
+  make_docs docs
+  run_install --files "$T/docs"
+  assert_status 0
+  assert_file_has "$T/$OVERRIDE" '"127.0.0.1:18765:8080"'
+  assert_file_has "$T/$OVERRIDE" 'source: "${FESS_FILES_DIR}"'
+  assert_file_has "$T/$OVERRIDE" 'target: /data/files'
+  assert_file_has "$T/$OVERRIDE" 'read_only: true'
+  assert_file_has "$T/work/fess-docker/.env" "FESS_FILES_DIR='$DOCS'"
+  assert_contains '127.0.0.1 only'
+}
+
+test_files_spaces_japanese() {
+  make_docs '私の 文書'
+  run_install --files "$T/私の 文書"
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/.env" "FESS_FILES_DIR='$DOCS'"
+  STUB_VOLUME=1 run_install --force
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/.env" "FESS_FILES_DIR='$DOCS'"
+  assert_file_has "$T/$OVERRIDE" '"127.0.0.1:18765:8080"'
+  assert_file_has "$T/$OVERRIDE" 'target: /data/files'
+  assert_not_called 'default_crawler/start'
+}
+
+test_files_rejects() {
+  make_docs docs
+  mkdir -p "$T/it's"
+  local bad
+  for bad in / "$T/missing" "$T/docs/a.txt" "$T/it's"; do
+    run_install --files "$bad"
+    assert_status 1
+    assert_not_called 'compose up'
+  done
+}
+
+test_files_bind_override() {
+  make_docs docs
+  FESS_BIND_ADDRESS=0.0.0.0 run_install --files "$T/docs"
+  assert_status 0
+  assert_file_has "$T/$OVERRIDE" '"0.0.0.0:18765:8080"'
+  assert_contains 'WARNING'
+  assert_contains 'anyone who can reach'
+}
+
+test_bind_address_is_used_for_the_health_check() {
+  FESS_BIND_ADDRESS=192.168.1.5 run_install
+  assert_status 0
+  assert_called 'http://192.168.1.5:18765/api/v2/health'
+  assert_contains 'http://192.168.1.5:18765/'
+}
+
+test_bind_address_invalid() {
+  FESS_BIND_ADDRESS=example.com run_install
+  assert_status 1
+  assert_contains 'FESS_BIND_ADDRESS'
+}
+
+test_no_files_unchanged() {
+  run_install
+  assert_file_has "$T/$OVERRIDE" '- "18765:8080"'
+  assert_file_lacks "$T/$OVERRIDE" '/data/files'
+}
+
+test_force_keeps_the_port_of_a_bound_install() {
+  make_docs docs
+  FESS_HTTP_PORT=19000 run_install --files "$T/docs"
+  STUB_VOLUME=1 FESS_HTTP_PORT= run_install --force
+  assert_file_has "$T/$OVERRIDE" '"127.0.0.1:19000:8080"'
+}
+
+test_files_empty_in_container() {
+  make_docs docs
+  STUB_FILES_CHECK='0 0' run_install --files "$T/docs"
+  assert_status 0
+  assert_contains 'WARNING'
+  assert_contains 'not visible'
+}
+
+test_files_unreadable_warns() {
+  make_docs docs
+  STUB_FILES_CHECK='5 1' run_install --files "$T/docs"
+  assert_status 0
+  assert_contains 'WARNING'
+  assert_contains 'uid 1001'
+}
+
+test_files_and_sample_start_once() {
+  make_docs docs
+  run_install --sample --files "$T/docs"
+  assert_status 0
+  assert_equals "$(grep -c 'scheduler/default_crawler/start' "$T/calls")" 1
+  assert_called '/api/admin/webconfig/setting'
+  assert_called '/api/admin/fileconfig/setting'
+  assert_called 'file:/data/files/'
+  assert_contains 'The crawl has indexed its first'
+}
+
+test_sample_alone_makes_no_file_config() {
+  run_install --sample
+  assert_status 0
+  assert_not_called 'fileconfig'
 }
 
 # ---------------------------------------------------------------- runner

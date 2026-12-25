@@ -25,12 +25,15 @@
 #   FESS_SAMPLE_URL    Optional. Create a Web crawl configuration that starts at this URL and follows
 #                      only links below its directory (at most 50 accesses, one thread, one second
 #                      between requests), instead of the bundled files. Crawl only sites you may crawl.
+#   FESS_FILES         Optional, 1: create a File System crawl configuration for /data/files, the folder
+#                      that "install.sh --files" mounts, instead of the bundled files.
 #
 # Note: the "Default Crawler" job crawls every enabled crawl configuration, not only this one.
 #
 set -euo pipefail
 
 readonly CONFIG_NAME="Sample: files bundled in the Fess image"
+readonly FILES_CONFIG_NAME="Files: folder added by install.sh"
 readonly WEB_MAX_ACCESS=50
 
 die() {
@@ -45,21 +48,6 @@ main() {
   url="${url%/}"
   [[ "$timeout" =~ ^[0-9]+$ ]] || die "FESS_WAIT_TIMEOUT must be a number of seconds."
 
-  local kind="fileconfig" name="$CONFIG_NAME" query="apache" body
-  body='{"name":"'"$CONFIG_NAME"'","paths":"file:/usr/share/fess/README.md\nfile:/usr/share/fess/NOTICE\nfile:/usr/share/fess/LICENSE","depth":0,"max_access_count":10,"num_of_thread":1,"interval_time":0,"boost":1.0,"available":"true","sort_order":0,"permissions":"{role}guest"}'
-  local site="${FESS_SAMPLE_URL:-}"
-  if [ -n "$site" ]; then
-    # Only characters that need no escaping in JSON, so the value can be put into the body as it is.
-    [[ "$site" =~ ^https?://[A-Za-z0-9._~:%-]+/[A-Za-z0-9._~%/-]*$ ]] || die "FESS_SAMPLE_URL must be an http(s) URL with a path and without a query."
-    kind="webconfig"
-    name="Sample: web pages under ${site%/*}/"
-    # Matches the documents of the start page's host. The query syntax does not take a path with "/".
-    local host="${site#*://}"
-    host="${host%%/*}"
-    query="site:${host%%:*}"
-    body='{"name":"'"$name"'","urls":"'"$site"'","included_urls":"'"${site%/*}"'/.*","max_access_count":'"$WEB_MAX_ACCESS"',"user_agent":"Mozilla/5.0 (compatible; Fess sample crawl; +https://fess.codelibs.org/)","num_of_thread":1,"interval_time":1000,"boost":1.0,"available":"true","sort_order":0,"permissions":"{role}guest"}'
-  fi
-
   # The token goes to curl on stdin as a config line, so that it is not visible in the process list.
   api() {
     local method="$1" path="$2" body="${3:-}" out
@@ -70,18 +58,40 @@ main() {
     printf '%s' "$out"
   }
 
-  local listing
-  # Only the configurations that match the name, so that it is found however many there are.
-  listing="$(api PUT "/api/admin/$kind/settings" '{"name":"'"$name"'"}')"
-  [[ "$listing" == *'"status":0'* ]] || die "The Admin API refused the request. Check FESS_ACCESS_TOKEN and its {role}admin-api permission. Response: $listing"
+  # Creates the crawl configuration $2 of the kind $1 with the body $3, unless it exists.
+  ensure_config() {
+    local kind="$1" name="$2" body="$3" listing created
+    # Only the configurations that match the name, so that it is found however many there are.
+    listing="$(api PUT "/api/admin/$kind/settings" '{"name":"'"$name"'"}')"
+    [[ "$listing" == *'"status":0'* ]] || die "The Admin API refused the request. Check FESS_ACCESS_TOKEN and its {role}admin-api permission. Response: $listing"
+    if [[ "$listing" == *"\"name\":\"$name\""* ]]; then
+      echo "The crawl configuration '$name' already exists; not creating it again."
+    else
+      created="$(api POST "/api/admin/$kind/setting" "$body")"
+      [[ "$created" == *'"created":true'* ]] || die "Could not create the crawl configuration. Response: $created"
+      echo "Created the crawl configuration '$name'."
+    fi
+  }
 
-  if [[ "$listing" == *"\"name\":\"$name\""* ]]; then
-    echo "The crawl configuration '$name' already exists; not creating it again."
-  else
-    local created
-    created="$(api POST "/api/admin/$kind/setting" "$body")"
-    [[ "$created" == *'"created":true'* ]] || die "Could not create the crawl configuration. Response: $created"
-    echo "Created the crawl configuration '$name'."
+  local common='"num_of_thread":1,"boost":1.0,"available":"true","sort_order":0,"permissions":"{role}guest"'
+  local site="${FESS_SAMPLE_URL:-}" files="${FESS_FILES:-0}" site_query="" files_query=""
+  if [ -n "$site" ]; then
+    # Only characters that need no escaping in JSON, so the value can be put into the body as it is.
+    [[ "$site" =~ ^https?://[A-Za-z0-9._~:%-]+/[A-Za-z0-9._~%/-]*$ ]] || die "FESS_SAMPLE_URL must be an http(s) URL with a path and without a query."
+    # Matches the documents of the start page's host. The query syntax does not take a path with "/".
+    local host="${site#*://}"
+    host="${host%%/*}"
+    site_query="site:${host%%:*}"
+    local name="Sample: web pages under ${site%/*}/"
+    ensure_config webconfig "$name" '{"name":"'"$name"'","urls":"'"$site"'","included_urls":"'"${site%/*}"'/.*","max_access_count":'"$WEB_MAX_ACCESS"',"user_agent":"Mozilla/5.0 (compatible; Fess sample crawl; +https://fess.codelibs.org/)","interval_time":1000,'"$common"'}'
+  fi
+  if [ "$files" = 1 ]; then
+    # The folder that "install.sh --files" mounts. Names that start with "." are skipped.
+    files_query='url:file\:\/data\/files\/*'
+    ensure_config fileconfig "$FILES_CONFIG_NAME" '{"name":"'"$FILES_CONFIG_NAME"'","paths":"file:/data/files/","excluded_paths":".*/\\..*","interval_time":0,'"$common"'}'
+  fi
+  if [ -z "$site_query$files_query" ]; then
+    ensure_config fileconfig "$CONFIG_NAME" '{"name":"'"$CONFIG_NAME"'","paths":"file:/usr/share/fess/README.md\nfile:/usr/share/fess/NOTICE\nfile:/usr/share/fess/LICENSE","depth":0,"max_access_count":10,"interval_time":0,'"$common"'}'
   fi
 
   local started
@@ -93,21 +103,34 @@ main() {
   fi
   echo "Waiting up to ${timeout}s for the first hit."
 
-  local waited=0 hits
-  while ((waited < timeout)); do
-    hits="$(curl -fsS --max-time 10 -G --data-urlencode "q=$query" "$url/api/v2/search" 2>/dev/null | grep -o '"record_count":[0-9]*' | head -1 | cut -d: -f2 || true)"
-    if [ -n "$hits" ] && ((hits > 0)); then
-      if [ -n "$site" ]; then
-        echo "The crawl has indexed its first $hits documents and goes on for a while: $url/"
-      else
-        echo "Search for '$query' returned $hits documents: $url/search/?q=$query"
+  # Waits for the first document that the query $1 finds, and prints how many it found.
+  first_hits() {
+    local waited=0 hits
+    while ((waited < timeout)); do
+      hits="$(curl -fsS --max-time 10 -G --data-urlencode "q=$1" "$url/api/v2/search" 2>/dev/null | grep -o '"record_count":[0-9]*' | head -1 | cut -d: -f2 || true)"
+      if [ -n "$hits" ] && ((hits > 0)); then
+        printf '%s' "$hits"
+        return 0
       fi
-      return 0
-    fi
-    sleep 3
-    waited=$((waited + 3))
-  done
-  die "No search hit after ${timeout}s. See the crawl log: docker compose logs fess01, or System > Crawling Info in the admin console."
+      sleep 3
+      waited=$((waited + 3))
+    done
+    die "No search hit after ${timeout}s. See the crawl log: docker compose logs fess01, or System > Crawling Info in the admin console."
+  }
+
+  local found
+  if [ -n "$site_query" ]; then
+    found="$(first_hits "$site_query")"
+    echo "The crawl has indexed its first $found documents and goes on for a while: $url/"
+  fi
+  if [ -n "$files_query" ]; then
+    found="$(first_hits "$files_query")"
+    echo "Your files are being indexed (documents so far: $found): $url/"
+  fi
+  if [ -z "$site_query$files_query" ]; then
+    found="$(first_hits apache)"
+    echo "Search for 'apache' returned $found documents: $url/search/?q=apache"
+  fi
 }
 
 main "$@"
