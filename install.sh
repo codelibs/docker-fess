@@ -55,6 +55,11 @@ readonly MIN_VERSION="15.10.0"
 readonly DEFAULT_PROJECT="fess"
 readonly REPO_RAW="https://raw.githubusercontent.com/codelibs/docker-fess"
 readonly MIN_MAP_COUNT=262144
+# 3.5 GiB: a machine or VM set to 4 GB reports a little less.
+readonly MIN_MEMORY=3758096384
+# The default of cluster.routing.allocation.disk.watermark.high of OpenSearch. At or above it, no
+# index is created.
+readonly DISK_LIMIT=90
 # "!override" and "!reset" in the generated override file need Compose 2.24.4 or later.
 readonly MIN_COMPOSE="2.24.4"
 readonly DEFAULT_SAMPLE_URL="https://fess.codelibs.org/stable/admin/index.html"
@@ -396,6 +401,60 @@ write_override() {
   } >"$file"
 }
 
+check_memory() {
+  local total engine
+  total="$(docker info --format '{{.MemTotal}}' 2>/dev/null || true)"
+  [[ "$total" =~ ^[0-9]+$ ]] || return 0
+  ((total < MIN_MEMORY)) || return 0
+  printf 'WARNING: Docker has only %s MiB of memory; Fess and OpenSearch need at least 4 GB. OpenSearch may be killed.\n' \
+    "$((total / 1024 / 1024))" >&2
+  engine="$(docker info --format '{{.OperatingSystem}}' 2>/dev/null || true)"
+  if [[ "$engine" == "Docker Desktop"* ]]; then
+    note "To raise it: Docker Desktop > Settings > Resources."
+  elif command -v colima >/dev/null 2>&1; then
+    note "To raise it: colima stop && colima start --memory 4"
+  fi
+}
+
+# Deletes what a run that stopped before Fess started has made, so that the same command works
+# again. A data volume that stays would make the next run keep "admin" without a new password, so the
+# files that hold the password are deleted only after the volume.
+abort_new_install() {
+  local dir="$1" volume="$2" created="$3" earlier="$4"
+  compose_in "$dir" down >/dev/null 2>&1 && docker volume rm "$volume" >/dev/null 2>&1 || return 0
+  # A directory of an earlier install is left as it is.
+  [ "$earlier" -eq 0 ] || return 0
+  if [ "$created" -eq 1 ]; then
+    rm -rf -- "$dir"
+  else
+    rm -f -- "$dir/compose.yaml" "$dir/compose-opensearch3.yaml" "$dir/compose-install.yaml" "$dir/.env"
+  fi
+}
+
+# Looks at the disk of the running OpenSearch. A new installation stops here when it is too full;
+# Fess could not create its indices.
+check_disk() {
+  local dir="$1" volume="$2" has_data="$3" created="$4" earlier="$5" used
+  used="$(compose_in "$dir" exec -T search01 df -P /usr/share/opensearch/data </dev/null 2>/dev/null |
+    awk 'NR == 2 { sub(/%$/, "", $5); print $5 }')" || used=""
+  [[ "$used" =~ ^[0-9]+$ ]] || return 0
+  ((used >= DISK_LIMIT)) || return 0
+  local problem="The disk that Docker uses is ${used}% full. OpenSearch does not create indices at ${DISK_LIMIT}% or more."
+  if [ "$has_data" -eq 1 ]; then
+    printf 'WARNING: %s Free some space.\n' "$problem" >&2
+    return 0
+  fi
+  abort_new_install "$dir" "$volume" "$created" "$earlier"
+  # What is left needs --force to be used again.
+  [ ! -f "$dir/compose-install.yaml" ] || ORIG_ARGS+=(--force)
+  die_env "$problem" \
+    'See what uses the space:' \
+    '  docker system df' \
+    'Delete stopped containers, unused networks, dangling images and the build cache:' \
+    '  docker system prune' \
+    'With Docker Desktop, you can also enlarge its disk in Settings > Resources.'
+}
+
 # Fails when a container of the name belongs to a different Compose project.
 check_container_name() {
   local name="$1" project="$2" owner
@@ -546,6 +605,7 @@ main() {
 
   info "Checking the environment"
   check_docker
+  check_memory
   check_max_map_count
   if [ "$ai_requested" -eq 1 ]; then
     check_ollama "$ai_url" "$ai_model"
@@ -554,7 +614,8 @@ main() {
       note "Keeping the AI search mode of the earlier run anyway. To turn it off, remove the FESS_OLLAMA_ lines from $dir/.env."
   fi
 
-  local created=0
+  local created=0 earlier=0
+  [ ! -f "$dir/compose-install.yaml" ] || earlier=1
   if [ -e "$dir" ]; then
     [ "$force" -eq 1 ] || die "'$dir' already exists, so nothing was changed. Choose another name with --dir, or pass --force to reuse a directory of an earlier install."
     [ -d "$dir" ] || die "'$dir' is not a directory."
@@ -625,8 +686,11 @@ main() {
     [ -z "$ai_model" ] || printf 'FESS_OLLAMA_URL=%s\nFESS_OLLAMA_MODEL=%s\n' "$ai_url" "$ai_model"
   } >"$dir/.env"
 
-  info "Starting Fess $version and OpenSearch (the first run pulls the images, which can take a while)"
-  # A variable of the same name in the caller's environment would take precedence over .env.
+  info "Starting OpenSearch (the first run pulls the images, which can take a while)"
+  compose_in "$dir" up -d search01
+  check_disk "$dir" "$volume" "$has_data" "$created" "$earlier"
+
+  info "Starting Fess $version"
   compose_in "$dir" up -d
 
   info "Waiting for Fess to answer (up to ${timeout}s)"

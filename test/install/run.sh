@@ -46,7 +46,12 @@ case "$1" in
       *MemTotal*) echo "${STUB_MEMTOTAL:-8000000000}" ;;
     esac
     ;;
-  volume) [ "${STUB_VOLUME:-0}" = 1 ] ;;
+  volume)
+    case "$2" in
+      rm) [ "${STUB_VOLUME_RM_FAIL:-0}" != 1 ] ;;
+      *) [ "${STUB_VOLUME:-0}" = 1 ] ;;
+    esac
+    ;;
   network) echo "172.17.0.1 " ;;
   inspect)
     case "$*" in
@@ -286,6 +291,62 @@ test_rerun_piped() {
   STUB_DOCKER=down run_piped --sample --dir 'my dir'
   assert_status 1
   assert_contains "curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample --dir 'my dir'"
+}
+
+# ---------------------------------------------------------------- tests: memory and disk
+
+test_low_memory_warns() {
+  STUB_MEMTOTAL=2147483648 run_install
+  assert_status 0
+  assert_contains 'WARNING: Docker has only 2048 MiB of memory'
+  assert_contains 'at least 4 GB'
+}
+
+test_low_memory_docker_desktop() {
+  export STUB_UNAME=Darwin STUB_ENGINE='Docker Desktop'
+  STUB_MEMTOTAL=2147483648 run_install
+  assert_contains 'Settings > Resources'
+}
+
+test_low_memory_colima() {
+  export STUB_UNAME=Darwin STUB_COLIMA=1
+  STUB_MEMTOTAL=2147483648 run_install
+  assert_contains 'colima stop && colima start --memory 4'
+}
+
+test_enough_memory_silent() {
+  STUB_MEMTOTAL=3900000000 run_install
+  assert_status 0
+  assert_not_contains 'WARNING'
+  assert_contains 'Fess 15.10.0 is running.'
+}
+
+test_disk_full_new_install_stops() {
+  STUB_DISK_PCT=91 STUB_VOLUME=0 run_install
+  assert_status 1
+  assert_contains '91% full'
+  assert_contains '90%'
+  assert_contains 'docker system df'
+  assert_called 'compose up -d search01'
+  ! grep -qx 'docker compose up -d' "$T/calls" || fail 'Fess was started'
+  assert_called 'volume rm fess_search01_data'
+  assert_not_called 'down -v'
+  [ ! -e "$T/work/fess-docker" ] || fail 'the new directory is left'
+}
+
+test_disk_full_volume_not_removed_keeps_env() {
+  STUB_DISK_PCT=91 STUB_VOLUME=0 STUB_VOLUME_RM_FAIL=1 run_install
+  assert_status 1
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_INITIAL_PASSWORD='
+  assert_contains '--force'
+}
+
+test_disk_full_existing_warns() {
+  STUB_DISK_PCT=91 STUB_VOLUME=1 run_install
+  assert_status 0
+  assert_contains 'WARNING'
+  assert_not_called 'volume rm'
+  assert_not_called ' down'
 }
 
 # ---------------------------------------------------------------- runner
