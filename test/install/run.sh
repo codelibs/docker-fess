@@ -604,9 +604,90 @@ test_sample_alone_makes_no_file_config() {
   assert_not_called 'fileconfig'
 }
 
+# ---------------------------------------------------------------- tests: --ai
+
+test_ai_default_ollama() {
+  run_install --ai --sample
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_AI_PROVIDER=ollama'
+  assert_file_has "$T/$OVERRIDE" 'fess-llm-ollama:15.10.0'
+  assert_file_has "$T/$OVERRIDE" 'rag.llm.name=ollama'
+}
+
+test_ai_openai_env_key() {
+  OPENAI_API_KEY=sk-test_123 run_install --ai openai
+  assert_status 0
+  local env_file="$T/work/fess-docker/.env"
+  assert_file_has "$env_file" 'FESS_OPENAI_API_KEY=sk-test_123'
+  assert_equals "$(ls -l "$env_file" | cut -c1-10)" '-rw-------'
+  assert_file_lacks "$T/$OVERRIDE" 'sk-test_123'
+  assert_not_contains 'sk-test_123'
+  assert_not_called 'sk-test_123'
+  assert_file_has "$T/$OVERRIDE" 'fess-llm-openai:15.10.0'
+  assert_file_has "$T/$OVERRIDE" 'FESS_CONFIG_RAG_LLM_OPENAI_API_KEY=${FESS_OPENAI_API_KEY}'
+  assert_file_has "$T/$OVERRIDE" 'rag.llm.openai.model=gpt-5.4-mini'
+  assert_file_has "$T/$OVERRIDE" 'rag.llm.name=openai'
+  assert_contains 'sent to OpenAI'
+}
+
+test_ai_gemini_prompt() {
+  echo AIzaTest >"$T/tty"
+  FESS_INSTALL_TTY="$T/tty" run_install --ai gemini
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_GEMINI_API_KEY=AIzaTest'
+  assert_file_has "$T/$OVERRIDE" 'rag.llm.gemini.model=gemini-3.5-flash-lite'
+  assert_not_contains 'AIzaTest'
+}
+
+test_ai_no_key_no_tty() {
+  run_install --ai openai
+  assert_status 1
+  assert_contains 'OPENAI_API_KEY'
+  assert_not_called 'compose up'
+}
+
+test_ai_bad_key() {
+  OPENAI_API_KEY='sk test' run_install --ai openai
+  assert_status 1
+  assert_not_called 'compose up'
+}
+
+test_ai_force_keeps_and_switches() {
+  OPENAI_API_KEY=sk-keep FESS_OPENAI_MODEL=my-model run_install --ai openai
+  STUB_VOLUME=1 run_install --force
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_OPENAI_API_KEY=sk-keep'
+  assert_file_has "$T/$OVERRIDE" 'rag.llm.openai.model=my-model'
+  STUB_VOLUME=1 GEMINI_API_KEY=AIzaNew run_install --force --ai gemini
+  assert_status 0
+  assert_file_lacks "$T/$OVERRIDE" 'fess-llm-openai'
+  assert_file_lacks "$T/work/fess-docker/.env" 'sk-keep'
+  assert_file_has "$T/$OVERRIDE" 'fess-llm-gemini:15.10.0'
+}
+
+test_ai_legacy_env() {
+  run_install --ai
+  grep -v '^FESS_AI_PROVIDER=' "$T/work/fess-docker/.env" >"$T/env"
+  cp "$T/env" "$T/work/fess-docker/.env"
+  STUB_VOLUME=1 run_install --force
+  assert_status 0
+  assert_file_has "$T/$OVERRIDE" 'fess-llm-ollama:15.10.0'
+}
+
+test_ai_defaults_match_compose() {
+  local name value
+  for name in OPENAI GEMINI; do
+    value="$(sed -n "s/^readonly DEFAULT_${name}_MODEL=\"\(.*\)\"/\1/p" "$ROOT/install.sh")"
+    [ -n "$value" ] || fail "no DEFAULT_${name}_MODEL"
+    assert_file_has "$ROOT/compose/compose-$(echo "$name" | tr A-Z a-z).yaml" "\${${name}_MODEL:-$value}"
+  done
+}
+
 # ---------------------------------------------------------------- runner
 
 main() {
+  # Nothing of the caller's settings reaches the tests.
+  unset OPENAI_API_KEY GEMINI_API_KEY "${!FESS_@}"
   local -a names=()
   local name passed=0 failed=0
   if [ $# -gt 0 ]; then
