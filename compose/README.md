@@ -66,7 +66,7 @@ docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-gemini.yam
 The Gemini overlay installs the `fess-llm-gemini` plugin via `FESS_PLUGINS`,
 sets `rag.chat.enabled=true` and `rag.llm.name=gemini`, and passes the API key
 as the environment variable `FESS_CONFIG_RAG_LLM_GEMINI_API_KEY` (Fess 15.10 or later).
-Override the model with `GEMINI_MODEL` (default: `gemini-2.5-flash`).
+Override the model with `GEMINI_MODEL` (default: `gemini-3.5-flash-lite`).
 
 ### Fess with OpenSearch and OpenAI (AI/RAG Chat)
 
@@ -78,7 +78,7 @@ docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-openai.yam
 The OpenAI overlay installs the `fess-llm-openai` plugin via `FESS_PLUGINS`,
 sets `rag.chat.enabled=true` and `rag.llm.name=openai`, and passes the API key
 as the environment variable `FESS_CONFIG_RAG_LLM_OPENAI_API_KEY` (Fess 15.10 or later).
-Override the model with `OPENAI_MODEL` (default: `gpt-5-mini`).
+Override the model with `OPENAI_MODEL` (default: `gpt-5.4-mini`).
 
 ### Fess Snapshot Builds
 
