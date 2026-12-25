@@ -55,7 +55,15 @@ case "$1" in
   network) echo "172.17.0.1 " ;;
   inspect)
     case "$*" in
-      *Config.Labels*) exit 1 ;;
+      *Config.Labels*)
+        # Containers of the project "fess" that were started from $STUB_LABEL_DIR.
+        [ -n "${STUB_LABEL_DIR:-}" ] || exit 1
+        case "$*" in
+          *working_dir*) echo "$STUB_LABEL_DIR" ;;
+          *) echo fess ;;
+        esac
+        exit 0
+        ;;
     esac
     name="${!#}"
     case "$name" in
@@ -372,10 +380,18 @@ test_oom() {
 }
 
 test_restart_loop() {
-  export STUB_STATE_search01='id1 running false 2 starting'
+  export STUB_STATE_search01='id1 restarting false 3 starting'
   run_install
   assert_start_failed
   assert_contains 'keeps restarting'
+  assert_contains 'memory'
+}
+
+# Fess gives up when OpenSearch is slow, Docker starts it again and it comes up.
+test_a_single_restart_is_waited_out() {
+  export STUB_STATE_search01='id1 running false 1 healthy' STUB_STATE_fess01='id2 restarting false 2 starting'
+  run_install
+  assert_status 0
 }
 
 test_restarts_of_an_earlier_run_are_not_a_loop() {
@@ -766,6 +782,78 @@ test_next_steps() {
   assert_contains 'https://fess.codelibs.org/stable/config/index.html'
   assert_contains "install.sh --uninstall --dir 'my fess'"
   assert_contains "cd 'my fess' && docker compose ps"
+}
+
+# ---------------------------------------------------------------- tests: review findings
+
+test_second_dir_does_not_take_over() {
+  run_install
+  STUB_LABEL_DIR="$T/work/fess-docker" STUB_VOLUME=1 run_install --dir second
+  assert_status 1
+  assert_contains 'already exist'
+  assert_contains '--force --dir'
+  assert_contains 'FESS_PROJECT_NAME'
+  assert_not_called 'compose up'
+  [ ! -e "$T/work/second" ] || fail 'the second directory was created'
+}
+
+test_force_of_the_same_dir_is_allowed() {
+  run_install
+  STUB_LABEL_DIR="$T/work/fess-docker" STUB_VOLUME=1 run_install --force
+  assert_status 0
+}
+
+test_containers_of_a_removed_dir() {
+  STUB_LABEL_DIR="$T/gone" run_install
+  assert_status 1
+  assert_contains 'docker compose -p fess down'
+  assert_not_called 'compose up'
+}
+
+test_existing_dir_message_names_force() {
+  run_install
+  run_install
+  assert_status 1
+  assert_contains 'add options to it'
+}
+
+test_rerun_after_disk_full_in_an_empty_dir() {
+  mkdir -p "$T/work/d"
+  STUB_DISK_PCT=91 run_install --dir d --force
+  assert_status 1
+  run_install --dir d --force
+  assert_status 0
+}
+
+test_timeout_hint_is_a_command() {
+  export FESS_WAIT_TIMEOUT=6
+  STUB_HEALTH=0 run_install
+  assert_contains "FESS_WAIT_TIMEOUT=900 bash $ROOT/install.sh --force"
+}
+
+test_timeout_hint_piped() {
+  export FESS_WAIT_TIMEOUT=6
+  STUB_HEALTH=0 run_piped
+  assert_contains '| FESS_WAIT_TIMEOUT=900 bash -s -- --force'
+}
+
+test_port_hint_is_a_command() {
+  STUB_UP_ERROR='port is already allocated' run_install
+  assert_contains "FESS_HTTP_PORT=9080 bash $ROOT/install.sh --force"
+}
+
+test_files_empty_name() {
+  run_install --files ''
+  assert_status 1
+  assert_contains '--files'
+  assert_not_called 'compose up'
+}
+
+test_old_oom_flag_of_a_running_container() {
+  export STUB_EXISTING='id1 running true 0 healthy'
+  export STUB_STATE_search01='id1 running true 0 healthy' STUB_STATE_fess01='id1 running true 0 healthy'
+  run_install
+  assert_status 0
 }
 
 # ---------------------------------------------------------------- runner

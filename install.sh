@@ -78,6 +78,8 @@ readonly MIN_MEMORY=3758096384
 # The default of cluster.routing.allocation.disk.watermark.high of OpenSearch. At or above it, no
 # index is created.
 readonly DISK_LIMIT=90
+# Restarts of a container during one run after which the installer gives up.
+readonly MAX_RESTARTS=3
 # "!override" and "!reset" in the generated override file need Compose 2.24.4 or later.
 readonly MIN_COMPOSE="2.24.4"
 readonly DEFAULT_SAMPLE_URL="https://fess.codelibs.org/stable/admin/index.html"
@@ -471,7 +473,7 @@ abort_new_install() {
   if [ "$created" -eq 1 ]; then
     rm -rf -- "$dir"
   else
-    rm -f -- "$dir/compose.yaml" "$dir/compose-opensearch3.yaml" "$dir/compose-install.yaml" "$dir/.env"
+    rm -f -- "$dir/compose.yaml" "$dir/compose-opensearch3.yaml" "$dir/compose-install.yaml" "$dir/.env" "$dir/.up.log"
   fi
 }
 
@@ -514,13 +516,14 @@ installed_version() {
   sed -n 's|^ *image: ghcr\.io/codelibs/fess:\([0-9]*\.[0-9]*\.[0-9]*\).*|\1|p' "$1/compose.yaml" | head -n 1
 }
 
-# Prints the command that upgrades this installation to the version $1.
-upgrade_command() {
+# Prints the command that runs the installer again with --force and the variable setting $1
+# (NAME=value). With "curl ... | bash" the setting has to go to bash, not to curl.
+rerun_with() {
   local cmd
   cmd="$(rerun_command --force)"
   case "$cmd" in
-    *"| bash"*) printf '%s| FESS_VERSION=%s bash%s' "${cmd%%| bash*}" "$1" "${cmd#*| bash}" ;;
-    *) printf 'FESS_VERSION=%s %s' "$1" "$cmd" ;;
+    *"| bash"*) printf '%s| %s bash%s' "${cmd%%| bash*}" "$1" "${cmd#*| bash}" ;;
+    *) printf '%s %s' "$1" "$cmd" ;;
   esac
 }
 
@@ -533,6 +536,32 @@ ask_api_key() {
   printf '\n' >&2
   exec 4<&-
   printf '%s' "$key"
+}
+
+# Fails when containers of the project $2 were started from another directory than $1. Compose would
+# replace them with the settings of $1, which lack the cipher key of that installation.
+check_existing_stack() {
+  local dir="$1" project="$2" service from=""
+  for service in fess01 search01; do
+    from="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' \
+      "$(container_name "$project" "$service")" 2>/dev/null)" || from=""
+    [ -z "$from" ] || break
+  done
+  [ -n "$from" ] || return 0
+  [ ! "$from" -ef "$dir" ] || return 0
+  {
+    printf 'ERROR: Containers of the Compose project "%s" already exist. They were made from %s.\n\nHow to fix it:\n' "$project" "$from"
+    if [ -f "$from/compose-install.yaml" ]; then
+      printf '    To change that installation, add --force and name its directory:\n'
+      printf '      --force --dir %s\n' "$(quote_arg "$from")"
+    else
+      printf '    That directory has no installation any more. Remove its containers (the data stays):\n'
+      printf '      docker compose -p %s down\n' "$project"
+    fi
+    printf '    For a second installation beside it, choose another project name, port and directory:\n'
+    printf '      FESS_PROJECT_NAME=fess2  FESS_HTTP_PORT=9080  --dir fess2-docker\n'
+  } >&2
+  exit 1
 }
 
 # Fails when a container of the name belongs to a different Compose project.
@@ -590,7 +619,7 @@ diagnose() {
       'Log out and log in again, then: systemctl --user restart docker'
     )
   elif [[ "$logs" == *"port is already allocated"* || "$logs" == *"address already in use"* ]]; then
-    fix=('A port is in use. Choose another one for Fess, for example: FESS_HTTP_PORT=9080')
+    fix=('A port is in use. Choose another one for Fess, for example:' "  $(rerun_with FESS_HTTP_PORT=9080)")
   elif [[ "$logs" == *"high disk watermark"* || "$logs" == *"flood stage disk watermark"* ||
     "$logs" == *"index_create_block"* || "$logs" == *"no space left on device"* ]]; then
     fix=(
@@ -600,7 +629,12 @@ diagnose() {
   elif [[ "$reason" == *" within "* ]]; then
     fix=(
       'A busy or slow machine can need longer than this. Give it more time, for example:'
-      '  set FESS_WAIT_TIMEOUT=900 and run the installer again'
+      "  $(rerun_with FESS_WAIT_TIMEOUT=900)"
+    )
+  elif [[ "$reason" == *"keeps restarting"* ]]; then
+    fix=(
+      'The cause was not recognized; look at the logs above. Too little memory or a very busy machine'
+      'often does this: give Docker at least 4 GB of memory, stop other containers, then run again.'
     )
   else
     fix=('The cause was not recognized. Look at the logs above.')
@@ -640,13 +674,18 @@ check_container() {
   read -r id status oom restarts health <<<"$state"
   if [ -n "$before" ]; then
     read -r bid bstatus boom bcount rest <<<"$before"
-    [ "$bid" != "$id" ] || base="$bcount"
+    if [ "$bid" = "$id" ]; then
+      base="$bcount"
+      # The flag of an earlier run stays on a container that goes on running.
+      [ "$boom" != true ] || oom=false
+    fi
   fi
   [ "$oom" != true ] || fail_start "$dir" "$name ran out of memory."
   case "$status" in
-    exited | dead | restarting) fail_start "$dir" "$name stopped." ;;
+    exited | dead) fail_start "$dir" "$name stopped." ;;
   esac
-  ((${restarts:-0} <= base)) || fail_start "$dir" "$name keeps restarting."
+  # One or two restarts can recover, as when Fess gives up on a slow OpenSearch and starts again.
+  ((${restarts:-0} - base < MAX_RESTARTS)) || fail_start "$dir" "$name keeps restarting."
 }
 
 progress() {
@@ -867,7 +906,8 @@ main() {
   # A re-run keeps the folder of the earlier one.
   local files_dir=""
   if [ "$files_requested" -eq 1 ]; then
-    files_dir="$(cd -- "$files_arg" 2>/dev/null && pwd -P)" || die "--files: '$files_arg' is not a directory that can be read."
+    [ -n "$files_arg" ] || die "--files needs a directory name, but it is empty."
+    files_dir="$(CDPATH='' cd -- "$files_arg" 2>/dev/null && pwd -P)" || die "--files: '$files_arg' is not a directory that can be read."
   elif [ "$force" -eq 1 ] && [ -f "$dir/.env" ]; then
     files_dir="$(sed -n "s/^FESS_FILES_DIR='\(.*\)'$/\1/p" "$dir/.env")"
     [ -z "$files_dir" ] || [ -d "$files_dir" ] ||
@@ -960,13 +1000,13 @@ main() {
   if [ -n "$installed" ] && [ "$version" = "$installed" ] && ! version_ge "$installed" "$DEFAULT_VERSION"; then
     note "Fess $DEFAULT_VERSION is available; this run keeps $installed. To upgrade, read"
     note "https://github.com/codelibs/docker-fess/blob/main/UPGRADING.md, then run:"
-    note "  $(upgrade_command "$DEFAULT_VERSION")"
+    note "  $(rerun_with "FESS_VERSION=$DEFAULT_VERSION")"
   fi
 
   local created=0 earlier=0
   [ ! -f "$dir/compose-install.yaml" ] || earlier=1
   if [ -e "$dir" ]; then
-    [ "$force" -eq 1 ] || die "'$dir' already exists, so nothing was changed. Choose another name with --dir, or pass --force to reuse a directory of an earlier install."
+    [ "$force" -eq 1 ] || die "'$dir' already exists, so nothing was changed. If Fess was installed there, pass --force to add options to it or to start it again; for a new installation, choose another name with --dir."
     [ -d "$dir" ] || die "'$dir' is not a directory."
     # --force never writes into a directory that holds other files (for example --dir .).
     if [ -n "$(ls -A "$dir")" ] && [ ! -f "$dir/compose-install.yaml" ]; then
@@ -975,6 +1015,7 @@ main() {
   fi
   check_container_name "$(container_name "$project" fess01)" "$project"
   check_container_name "$(container_name "$project" search01)" "$project"
+  check_existing_stack "$dir" "$project"
   if [ "$force" -ne 1 ]; then
     port_in_use "$port" && die "Port $port is already in use. Pick another one with FESS_HTTP_PORT."
     [ -z "$os_port" ] || ! port_in_use "$os_port" || die "Port $os_port is already in use. Pick another one with FESS_OPENSEARCH_PORT."
