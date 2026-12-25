@@ -430,6 +430,37 @@ test_rerun_after_failure() {
   assert_equals "$before" "$(grep -E '^FESS_(INITIAL_PASSWORD|CIPHER_KEY)=' "$T/work/fess-docker/.env")"
 }
 
+# ---------------------------------------------------------------- tests: versions
+
+test_force_keeps_version() {
+  FESS_VERSION=15.11.0 run_install
+  assert_status 0
+  STUB_VOLUME=1 run_install --force
+  assert_status 0
+  assert_called '/v15.11.0/compose/compose.yaml'
+  assert_contains 'Fess 15.11.0 is running.'
+}
+
+test_force_notes_newer() {
+  FESS_VERSION=15.10.0 run_install
+  sed 's/^readonly DEFAULT_VERSION=.*/readonly DEFAULT_VERSION="15.10.1"/' "$ROOT/install.sh" >"$T/install.sh"
+  STUB_VOLUME=1 INSTALLER="$T/install.sh" run_install --force
+  assert_status 0
+  assert_contains 'FESS_VERSION=15.10.1 bash'
+  assert_contains 'UPGRADING.md'
+  assert_called '/v15.10.0/compose/compose.yaml'
+}
+
+test_force_refuses_downgrade() {
+  FESS_VERSION=15.11.0 run_install
+  cp "$T/work/fess-docker/.env" "$T/env.before"
+  FESS_VERSION=15.10.0 STUB_VOLUME=1 run_install --force
+  assert_status 1
+  assert_contains 'Downgrading'
+  assert_file_has "$T/work/fess-docker/compose.yaml" 'fess:15.11.0'
+  assert_equals "$(cat "$T/env.before")" "$(cat "$T/work/fess-docker/.env")"
+}
+
 # ---------------------------------------------------------------- runner
 
 main() {

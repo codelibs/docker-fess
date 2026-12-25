@@ -31,7 +31,8 @@
 # When Docker or the host is not ready, it says what is wrong and which commands fix it.
 #
 # Environment overrides:
-#   FESS_VERSION          Released version, N.N.N, 15.10.0 or later (default: 15.10.0). Earlier versions
+#   FESS_VERSION          Released version, N.N.N, 15.10.0 or later (default: 15.10.0, or the version
+#                         already installed with --force). Earlier versions
 #                         do not read the initial password from the environment. The Compose files come
 #                         from the docker-fess tag vN.N.N and name the matching Fess and OpenSearch images.
 #   FESS_HTTP_PORT        Host port for Fess (default: 8080).
@@ -464,6 +465,22 @@ container_name() {
   fi
 }
 
+# Prints the Fess version that the Compose file of the install directory $1 names.
+installed_version() {
+  [ -f "$1/compose.yaml" ] || return 0
+  sed -n 's|^ *image: ghcr\.io/codelibs/fess:\([0-9]*\.[0-9]*\.[0-9]*\).*|\1|p' "$1/compose.yaml" | head -n 1
+}
+
+# Prints the command that upgrades this installation to the version $1.
+upgrade_command() {
+  local cmd
+  cmd="$(rerun_command --force)"
+  case "$cmd" in
+    *"| bash"*) printf '%s| FESS_VERSION=%s bash%s' "${cmd%%| bash*}" "$1" "${cmd#*| bash}" ;;
+    *) printf 'FESS_VERSION=%s %s' "$1" "$cmd" ;;
+  esac
+}
+
 # Fails when a container of the name belongs to a different Compose project.
 check_container_name() {
   local name="$1" project="$2" owner
@@ -683,7 +700,12 @@ main() {
     esac
   done
 
-  local version="${FESS_VERSION:-$DEFAULT_VERSION}"
+  # A re-run with --force keeps the Fess version of the earlier run, unless FESS_VERSION names one.
+  local installed=""
+  if [ "$force" -eq 1 ] && [ -f "$dir/compose-install.yaml" ]; then
+    installed="$(installed_version "$dir")"
+  fi
+  local version="${FESS_VERSION:-${installed:-$DEFAULT_VERSION}}"
   local port="${FESS_HTTP_PORT:-}"
   local project="${FESS_PROJECT_NAME:-}"
   local os_port="${FESS_OPENSEARCH_PORT:-}"
@@ -718,6 +740,8 @@ main() {
   # Only a released N.N.N is accepted, so that "main" or "latest" can never name the files or the image.
   [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "FESS_VERSION must be a released version such as $DEFAULT_VERSION (got '$version')."
   version_ge "$version" "$MIN_VERSION" || die "FESS_VERSION $version is older than $MIN_VERSION. This script is for $MIN_VERSION and later; earlier versions do not read the initial password from the environment."
+  [ -z "$installed" ] || version_ge "$version" "$installed" ||
+    die "Downgrading is not supported: $dir has Fess $installed, and $version was asked for."
   valid_port "$port" || die "FESS_HTTP_PORT must be a port number (got '$port')."
   [ -z "$os_port" ] || valid_port "$os_port" || die "FESS_OPENSEARCH_PORT must be a port number (got '$os_port')."
   [[ "$project" =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "FESS_PROJECT_NAME may contain only lowercase letters, digits, '-' and '_' (got '$project')."
@@ -736,6 +760,12 @@ main() {
   elif [ "$ai" -eq 1 ]; then
     (check_ollama "$ai_url" "$ai_model") ||
       note "Keeping the AI search mode of the earlier run anyway. To turn it off, remove the FESS_OLLAMA_ lines from $dir/.env."
+  fi
+
+  if [ -n "$installed" ] && [ "$version" = "$installed" ] && ! version_ge "$installed" "$DEFAULT_VERSION"; then
+    note "Fess $DEFAULT_VERSION is available; this run keeps $installed. To upgrade, read"
+    note "https://github.com/codelibs/docker-fess/blob/main/UPGRADING.md, then run:"
+    note "  $(upgrade_command "$DEFAULT_VERSION")"
   fi
 
   local created=0 earlier=0
