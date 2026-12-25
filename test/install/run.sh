@@ -756,6 +756,18 @@ test_uninstall_down_fails() {
   assert_file_has "$T/work/fess-docker/.env" 'COMPOSE_PROJECT_NAME=fess'
 }
 
+# ---------------------------------------------------------------- tests: the closing message
+
+test_next_steps() {
+  run_install --dir 'my fess'
+  assert_status 0
+  assert_contains 'https://fess.codelibs.org/stable/admin/index.html'
+  assert_contains 'https://fess.codelibs.org/stable/admin/dataconfig-guide.html'
+  assert_contains 'https://fess.codelibs.org/stable/config/index.html'
+  assert_contains "install.sh --uninstall --dir 'my fess'"
+  assert_contains "cd 'my fess' && docker compose ps"
+}
+
 # ---------------------------------------------------------------- runner
 
 main() {

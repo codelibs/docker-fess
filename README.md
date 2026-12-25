@@ -32,7 +32,7 @@ Fess is an enterprise search server with a web-based administration UI, indexing
 
 ### Quick Install
 
-`install.sh` downloads the Compose files of a released docker-fess version, starts Fess and OpenSearch, and waits until Fess answers. You need Docker with the Compose plugin (2.24.4 or later) and `curl`. On Linux, `vm.max_map_count` must be at least 262144 for OpenSearch. The script only reads it: if it is lower, the script prints the `sudo sysctl -w vm.max_map_count=262144` command for you to run and stops. It does not check the value where the containers run in a VM (Docker Desktop, and likewise Colima, Rancher Desktop or a Podman VM, which have not been verified); if OpenSearch exits at start there, see [Troubleshooting](#troubleshooting).
+`install.sh` downloads the Compose files of a released docker-fess version, starts Fess and OpenSearch, and waits until Fess answers. It runs on Linux (including WSL2) and macOS. You need Docker with the Compose plugin (2.24.4 or later), `curl`, and about 4 GB of memory for Docker. The script never uses `sudo` and installs nothing: when something is missing or not running, it says what is wrong and which commands fix it. On Linux, `vm.max_map_count` must be at least 262144 for OpenSearch. The script only reads it: if it is lower, the script prints the `sudo sysctl -w vm.max_map_count=262144` command for you to run and stops. It does not check the value where the containers run in a VM (Docker Desktop, and likewise Colima, Rancher Desktop or a Podman VM, which have not been verified); if OpenSearch exits at start there, see [Troubleshooting](#troubleshooting).
 
 Download the script, read it, then run it:
 
@@ -41,6 +41,8 @@ curl -fsSLO https://raw.githubusercontent.com/codelibs/docker-fess/main/install.
 less install.sh
 bash install.sh
 ```
+
+While it waits, it reports the progress. If Fess or OpenSearch stops, restarts or runs out of memory, the script shows the last log lines, says how to fix the cause when it recognizes it, and prints the command to run again. A new installation also stops before Fess starts when the disk that Docker uses is 90% full or more, because OpenSearch creates no index then.
 
 When it finishes, Fess is at http://localhost:8080/ and the admin console at http://localhost:8080/admin/. The administrator account is `admin`. The script generates a random password for it, prints it at the end and stores it as `FESS_INITIAL_PASSWORD` in `fess-docker/.env` (mode 600). Anyone who can read that file, or run `docker inspect` on the Fess container, can see the password, so change it in Fess if others have that access.
 
@@ -56,18 +58,22 @@ curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.s
 
 The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`). With `--sample`, a downloaded `install.sh` also fetches `sample-crawl.sh` from `main` and runs it.
 
-The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. A run with `--force` keeps the project name and the ports of that install unless the variables below set them again. Run `bash install.sh --help` for the options. These environment variables change the defaults:
+The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. A run with `--force` keeps the project name, the ports, the Fess version, the folder of `--files` and the AI search mode of that install unless the options and variables below set them again. It never downgrades Fess. To upgrade, read [UPGRADING.md](UPGRADING.md) and run it with `FESS_VERSION` and `--force`. Run `bash install.sh --help` for the options. These environment variables change the defaults:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `FESS_VERSION` | `15.10.0` | Released version (`N.N.N`), 15.10.0 or later; the files come from the tag `vN.N.N`. Earlier versions do not read the initial password from the environment, so the script refuses them |
+| `FESS_VERSION` | `15.10.0`, or the installed version with `--force` | Released version (`N.N.N`), 15.10.0 or later; the files come from the tag `vN.N.N`. Earlier versions do not read the initial password from the environment, so the script refuses them |
 | `FESS_HTTP_PORT` | `8080` | Host port for Fess |
+| `FESS_BIND_ADDRESS` | (all addresses; `127.0.0.1` with `--files`) | IPv4 address of the host that Fess listens on |
 | `FESS_PROJECT_NAME` | `fess` | Compose project name; any other name also prefixes the container names, so stacks can coexist |
 | `FESS_OPENSEARCH_PORT` | (not published) | Publish OpenSearch on `127.0.0.1:<port>`. By default the installer publishes no OpenSearch port: Fess reaches it over the Compose network, and the OpenSearch of this stack has its security plugin disabled |
 | `FESS_WAIT_TIMEOUT` | `300` | Seconds to wait for Fess after the containers start. When set, `--sample` also waits this long for its first result (180 otherwise) |
 | `FESS_SAMPLE_URL` | the administrator guide | Start page of `--sample` |
 | `FESS_OLLAMA_URL` | `http://host.docker.internal:11434` | Ollama URL as the Fess container reaches it, with `--ai` |
 | `FESS_OLLAMA_MODEL` | `gemma4:e4b` | Ollama model, with `--ai` |
+| `OPENAI_API_KEY` / `GEMINI_API_KEY` | (asked) | API key, with `--ai openai` / `--ai gemini` |
+| `FESS_OPENAI_MODEL` | `gpt-5.4-mini` | OpenAI model, with `--ai openai` |
+| `FESS_GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model, with `--ai gemini` |
 
 ```bash
 FESS_HTTP_PORT=9080 FESS_PROJECT_NAME=fess-test bash install.sh --dir fess-test
@@ -83,6 +89,18 @@ Without `--sample`, nothing is indexed yet. Add a crawl configuration in the adm
 
 It starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one. To create the crawl configuration, the script writes an admin API access token into the search engine and deletes it before it ends; the token expires after an hour in any case. The crawl configuration, named `Sample: ...`, stays until you delete it.
 
+### Search a Local Folder (`--files`)
+
+```bash
+bash install.sh --files ~/Documents/manuals
+```
+
+The folder is mounted read-only into the Fess container and crawled; names that start with `.` are skipped. Start the Default Crawler job in System > Scheduler again after the files changed.
+
+Search results let the reader download the files, and everyone may search them. So with `--files`, Fess listens on `127.0.0.1` only. `FESS_BIND_ADDRESS=0.0.0.0` opens it to your network; do that only if everyone there may read those files.
+
+The container reads the files as uid 1001. Colima shares only your home directory by default, and Docker Desktop has its own list under Settings > Resources > File sharing. The script warns when the container cannot see or read the files; it changes no permissions.
+
 ### AI Search Mode (`--ai`)
 
 [AI search mode](https://fess.codelibs.org/stable/config/rag-chat.html) answers questions from your search results. It is experimental and off by default. With [Ollama](https://ollama.com/download) running on the same machine:
@@ -92,9 +110,26 @@ ollama pull gemma4:e4b
 bash install.sh --sample --ai
 ```
 
-The chat is then at http://localhost:8080/chat. The script installs the `fess-llm-ollama` plugin and points it at `http://host.docker.internal:11434`. `FESS_OLLAMA_URL` and `FESS_OLLAMA_MODEL` choose another server or model; a run with `--force` keeps them. To turn the mode off again, delete the two `FESS_OLLAMA_` lines in `.env` and run the script with `--force`.
+The chat is then at http://localhost:8080/chat. The script installs the `fess-llm-ollama` plugin and points it at `http://host.docker.internal:11434`. `FESS_OLLAMA_URL` and `FESS_OLLAMA_MODEL` choose another server or model; a run with `--force` keeps them. To turn the mode off again, delete the `FESS_AI_PROVIDER` and `FESS_OLLAMA_` lines in `.env` and run the script with `--force`.
 
 On Linux, Ollama listens on `127.0.0.1` only, which a container cannot reach. Set `OLLAMA_HOST` to the address of the Docker bridge (`docker network inspect bridge`; usually `172.17.0.1`) and restart Ollama. Ollama has no authentication, so do not open it to untrusted networks. The script warns when the Fess container cannot reach it.
+
+With OpenAI or Google Gemini instead of Ollama:
+
+```bash
+bash install.sh --sample --ai openai    # key from OPENAI_API_KEY, or asked
+bash install.sh --sample --ai gemini    # key from GEMINI_API_KEY, or asked
+```
+
+Your questions and the contents of search results are sent to that provider. The key is stored in `.env` (mode 600); anyone who can read that file, or run `docker inspect` on the Fess container, can see it.
+
+### Uninstall
+
+```bash
+bash install.sh --uninstall               # or --dir DIR
+```
+
+After you type `yes`, it deletes the containers, the volumes with the index, the crawl settings and the users, and the files the script made. Docker images and your own folders stay.
 
 ### Prerequisites
 

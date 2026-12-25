@@ -10,28 +10,49 @@ on:
     paths:
       - 'install.sh'
       - 'sample-crawl.sh'
+      - 'test/install/**'
       - '.github/workflows/install-test.yml'
   pull_request:
     paths:
       - 'install.sh'
       - 'sample-crawl.sh'
+      - 'test/install/**'
       - '.github/workflows/install-test.yml'
 
 permissions:
   contents: read
 
 jobs:
+  # The messages and decisions of install.sh with docker and curl stubbed; macOS runs its bash 3.2.
+  branches:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the branch tests
+        run: /bin/bash test/install/run.sh
+
   install-sample:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Install Fess and crawl the sample pages
+      - name: Install Fess and crawl the sample pages and a local folder
         shell: bash
-        run: bash install.sh --sample --dir fess-ci 2>&1 | tee install.log
+        run: |
+          mkdir "$RUNNER_TEMP/docs"
+          echo 'zebraword in a local file' > "$RUNNER_TEMP/docs/note.txt"
+          bash install.sh --sample --files "$RUNNER_TEMP/docs" --dir fess-ci 2>&1 | tee install.log
       # A failed sample crawl is only a warning in install.sh, so check what it reported.
-      - name: Check that the sample pages were indexed
-        run: grep -F 'The crawl has indexed its first' install.log
+      - name: Check that the sample pages and the local file were indexed
+        run: |
+          grep -F 'The crawl has indexed its first' install.log
+          grep -F 'Your files are being indexed' install.log
+          curl -fsS 'http://127.0.0.1:8080/api/v2/search?q=zebraword' | grep -F '"record_count":1'
       - name: Check that the sample access token was deleted
         working-directory: fess-ci
         shell: bash
@@ -40,7 +61,17 @@ jobs:
             http://localhost:9200/fess_config.access_token/_doc/install-sh-sample)
           echo "HTTP status of the token document: $code"
           test "$code" = 404
+      - name: Run the installer again with --force
+        shell: bash
+        run: bash install.sh --force --dir fess-ci
+      - name: Uninstall
+        shell: bash
+        run: |
+          echo yes > "$RUNNER_TEMP/yes"
+          FESS_INSTALL_TTY="$RUNNER_TEMP/yes" bash install.sh --uninstall --dir fess-ci
+          test ! -e fess-ci
+          test -z "$(docker volume ls -q --filter name=fess_search01)"
       - name: Show the container logs
         if: failure()
-        working-directory: fess-ci
-        run: docker compose logs --tail 200
+        run: |
+          [ ! -d fess-ci ] || (cd fess-ci && docker compose logs --tail 200)

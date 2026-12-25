@@ -1164,12 +1164,25 @@ EOF
     [ "$sample" -eq 0 ] || echo 'Delete the "Sample:" crawl configuration there when you no longer need it.'
   fi
 
+  local quoted_dir uninstall_command
+  quoted_dir="$(quote_arg "$dir")"
+  uninstall_command="$(ORIG_ARGS=(--uninstall --dir "$dir") && rerun_command)"
   cat <<EOF
 
+Next steps:
+  The admin console:
+    https://fess.codelibs.org/stable/admin/index.html
+  Crawl databases, cloud storage and other sources (data stores):
+    https://fess.codelibs.org/stable/admin/dataconfig-guide.html
+  Single sign-on, OCR and other settings:
+    https://fess.codelibs.org/stable/config/index.html
+
 Manage the stack from $dir:
-  cd $dir && docker compose ps       status
-  cd $dir && docker compose down     stop and remove the containers (the index is kept)
-  cd $dir && docker compose down -v  also delete the index
+  cd $quoted_dir && docker compose ps       status
+  cd $quoted_dir && docker compose down     stop and remove the containers (the index is kept)
+  cd $quoted_dir && docker compose down -v  also delete the index
+Delete everything this script made:
+  $uninstall_command
 
 If Fess is useful to you, a star on GitHub helps others find it:
   https://github.com/codelibs/fess
