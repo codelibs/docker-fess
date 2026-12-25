@@ -588,6 +588,9 @@ Manage the stack from $dir:
   cd $dir && docker compose ps       status
   cd $dir && docker compose down     stop and remove the containers (the index is kept)
   cd $dir && docker compose down -v  also delete the index
+
+If Fess is useful to you, a star on GitHub helps others find it:
+  https://github.com/codelibs/fess
 EOF
 }
 
