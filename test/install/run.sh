@@ -349,6 +349,87 @@ test_disk_full_existing_warns() {
   assert_not_called ' down'
 }
 
+# ---------------------------------------------------------------- tests: a failed start
+
+assert_start_failed() {
+  assert_status 1
+  assert_contains 'Last log lines'
+  assert_contains '--force'
+}
+
+test_exit_map_count() {
+  export STUB_STATE_search01='id1 exited false 0 none'
+  STUB_LOGS='max virtual memory areas vm.max_map_count [65530] is too low' run_install
+  assert_start_failed
+  assert_contains 'sudo sysctl -w vm.max_map_count=262144'
+}
+
+test_oom() {
+  export STUB_STATE_search01='id1 running true 0 starting'
+  run_install
+  assert_start_failed
+  assert_contains 'ran out of memory'
+}
+
+test_restart_loop() {
+  export STUB_STATE_search01='id1 running false 2 starting'
+  run_install
+  assert_start_failed
+  assert_contains 'keeps restarting'
+}
+
+test_restarts_of_an_earlier_run_are_not_a_loop() {
+  export STUB_EXISTING='id1 running false 3 healthy'
+  export STUB_STATE_search01='id1 running false 3 healthy' STUB_STATE_fess01='id1 running false 3 healthy'
+  run_install
+  assert_status 0
+}
+
+test_up_fails_memlock() {
+  STUB_UP_ERROR='error setting rlimit type 8: operation not permitted' run_install
+  assert_start_failed
+  assert_contains 'LimitMEMLOCK=infinity'
+}
+
+test_up_fails_port() {
+  STUB_UP_ERROR='Bind for 0.0.0.0:18765 failed: port is already allocated' run_install
+  assert_start_failed
+  assert_contains 'FESS_HTTP_PORT'
+}
+
+test_disk_watermark() {
+  export STUB_STATE_search01='id1 exited false 0 none'
+  STUB_LOGS='high disk watermark [90%] exceeded' run_install
+  assert_start_failed
+  assert_contains 'docker system df'
+}
+
+test_low_disk_watermark_is_not_the_cause() {
+  export STUB_STATE_search01='id1 exited false 0 none'
+  STUB_LOGS='low disk watermark [85%] exceeded' run_install
+  assert_start_failed
+  assert_not_contains 'docker system df'
+}
+
+test_timeout_progress() {
+  export FESS_WAIT_TIMEOUT=30
+  STUB_HEALTH=0 run_install
+  assert_start_failed
+  assert_contains 'still waiting for Fess (15s / 30s)'
+  assert_contains 'did not answer within 30s'
+  assert_contains 'FESS_INITIAL_PASSWORD'
+}
+
+test_rerun_after_failure() {
+  FESS_WAIT_TIMEOUT=6 STUB_HEALTH=0 run_install
+  assert_status 1
+  local before
+  before="$(grep -E '^FESS_(INITIAL_PASSWORD|CIPHER_KEY)=' "$T/work/fess-docker/.env")"
+  STUB_VOLUME=1 run_install --force
+  assert_status 0
+  assert_equals "$before" "$(grep -E '^FESS_(INITIAL_PASSWORD|CIPHER_KEY)=' "$T/work/fess-docker/.env")"
+}
+
 # ---------------------------------------------------------------- runner
 
 main() {

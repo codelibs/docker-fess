@@ -455,25 +455,21 @@ check_disk() {
     'With Docker Desktop, you can also enlarge its disk in Settings > Resources.'
 }
 
+# The container name of the service $2 in the Compose project $1.
+container_name() {
+  if [ "$1" = "$DEFAULT_PROJECT" ]; then
+    printf '%s' "$2"
+  else
+    printf '%s-%s' "$1" "$2"
+  fi
+}
+
 # Fails when a container of the name belongs to a different Compose project.
 check_container_name() {
   local name="$1" project="$2" owner
   if owner="$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project"}}' "$name" 2>/dev/null)"; then
     [ "$owner" = "$project" ] || die "A container named '$name' already exists (Compose project '${owner:-none}'). Set FESS_PROJECT_NAME to another name, or remove that container."
   fi
-}
-
-wait_for_fess() {
-  local port="$1" timeout="$2" waited=0 body
-  while ((waited < timeout)); do
-    if body="$(curl -fsS --max-time 5 "http://localhost:${port}/api/v2/health" 2>/dev/null)" &&
-      [[ "$body" == *'"response":{"status":0'* ]]; then
-      return 0
-    fi
-    sleep 3
-    waited=$((waited + 3))
-  done
-  return 1
 }
 
 # Runs "docker compose" for the install directory $1. A variable of the same name in the caller's
@@ -484,6 +480,134 @@ compose_in() (
   unset FESS_INITIAL_PASSWORD FESS_CIPHER_KEY COMPOSE_PROJECT_NAME COMPOSE_FILE
   docker compose "$@"
 )
+
+# Starts the services $2... (all without them) and keeps what Compose says in $1/.up.log.
+compose_up() {
+  local dir="$1"
+  shift
+  compose_in "$dir" up -d "$@" 2>&1 | tee "$dir/.up.log"
+}
+
+# Prints "<id> <status> <oom killed> <restart count> <health>" of the container $1.
+container_state() {
+  docker inspect --format \
+    '{{.Id}} {{.State.Status}} {{.State.OOMKilled}} {{.RestartCount}} {{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+    "$1" 2>/dev/null
+}
+
+# Says which commands fix the failure that the text $1 (and the reason $2) shows.
+diagnose() {
+  local logs="$1" reason="$2"
+  local -a fix=()
+  if [[ "$reason" == *"ran out of memory"* || "$logs" == *"OutOfMemoryError"* ]]; then
+    fix=(
+      'Give Docker at least 4 GB of memory, or stop other containers.'
+      'Docker Desktop: Settings > Resources. Colima: colima stop && colima start --memory 4'
+    )
+  elif [[ "$logs" == *"max virtual memory areas"* ]]; then
+    fix=(
+      "OpenSearch needs vm.max_map_count of at least $MIN_MAP_COUNT:"
+      "  sudo sysctl -w vm.max_map_count=$MIN_MAP_COUNT"
+    )
+  elif [[ "$logs" == *"error setting rlimit type 8"* || "$logs" == *"memory is not locked"* ]]; then
+    fix=(
+      'OpenSearch has to lock its memory, and your Docker (rootless?) may not. Raise the limit:'
+      '  sudo mkdir -p /etc/systemd/system/user@.service.d'
+      "  printf '[Service]\\nLimitMEMLOCK=infinity\\n' | sudo tee /etc/systemd/system/user@.service.d/memlock.conf"
+      '  sudo systemctl daemon-reload'
+      'Log out and log in again, then: systemctl --user restart docker'
+    )
+  elif [[ "$logs" == *"port is already allocated"* || "$logs" == *"address already in use"* ]]; then
+    fix=('A port is in use. Choose another one for Fess, for example: FESS_HTTP_PORT=9080')
+  elif [[ "$logs" == *"high disk watermark"* || "$logs" == *"flood stage disk watermark"* ||
+    "$logs" == *"index_create_block"* || "$logs" == *"no space left on device"* ]]; then
+    fix=(
+      'The disk that Docker uses is full. See what uses the space:'
+      '  docker system df'
+    )
+  else
+    fix=('The cause was not recognized. Look at the logs above.')
+  fi
+  printf '\nHow to fix it:\n' >&2
+  printf '    %s\n' "${fix[@]}" >&2
+}
+
+# Stops because Fess or OpenSearch did not start. The containers are left as they are.
+fail_start() {
+  local dir="$1" reason="$2" logs
+  logs="$(compose_in "$dir" logs --no-color --tail 200 search01 fess01 2>&1)" || true
+  {
+    printf 'ERROR: %s\n\nLast log lines:\n' "$reason"
+    printf '%s\n' "$logs" | tail -n 30
+  } >&2
+  diagnose "$(cat "$dir/.up.log" 2>/dev/null || true)
+$logs" "$reason"
+  {
+    printf '\nAll logs:  cd %s && docker compose logs fess01 search01\n' "$(quote_arg "$dir")"
+    if grep -q '^FESS_INITIAL_PASSWORD=' "$dir/.env" 2>/dev/null; then
+      printf 'The initial password of "admin" is FESS_INITIAL_PASSWORD in %s/.env\n' "$dir"
+    fi
+    printf '\nThen run the installer again (with the same FESS_ variables, if you set any):\n    %s\n' "$(rerun_command --force)"
+  } >&2
+  exit 1
+}
+
+# Stops when the container $2 cannot come up any more. $3 is its state before "up", so that the
+# restarts of an earlier run are not counted.
+check_container() {
+  local dir="$1" name="$2" before="$3" state id status oom restarts health base=0
+  local bid bstatus boom bcount rest
+  state="$(container_state "$name")" || return 0
+  read -r id status oom restarts health <<<"$state"
+  if [ -n "$before" ]; then
+    read -r bid bstatus boom bcount rest <<<"$before"
+    [ "$bid" != "$id" ] || base="$bcount"
+  fi
+  [ "$oom" != true ] || fail_start "$dir" "$name ran out of memory."
+  case "$status" in
+    exited | dead | restarting) fail_start "$dir" "$name stopped." ;;
+  esac
+  ((${restarts:-0} <= base)) || fail_start "$dir" "$name keeps restarting."
+  [ "$health" != unhealthy ] || fail_start "$dir" "$name is unhealthy."
+}
+
+progress() {
+  local what="$1" waited="$2" timeout="$3"
+  if ((waited > 0 && waited % 15 == 0)); then
+    note "still waiting for $what (${waited}s / ${timeout}s)"
+  fi
+}
+
+# Waits until the health check of the container $2 succeeds.
+wait_healthy() {
+  local dir="$1" name="$2" timeout="$3" before="$4" waited=0 state
+  while ((waited < timeout)); do
+    check_container "$dir" "$name" "$before"
+    state="$(container_state "$name")" || state=""
+    [[ "$state" != *" healthy" ]] || return 0
+    sleep 3
+    waited=$((waited + 3))
+    progress OpenSearch "$waited" "$timeout"
+  done
+  fail_start "$dir" "OpenSearch did not become healthy within ${timeout}s."
+}
+
+wait_for_fess() {
+  local dir="$1" port="$2" timeout="$3" search="$4" search_before="$5" fess="$6" fess_before="$7"
+  local waited=0 body
+  while ((waited < timeout)); do
+    if body="$(curl -fsS --max-time 5 "http://localhost:${port}/api/v2/health" 2>/dev/null)" &&
+      [[ "$body" == *'"response":{"status":0'* ]]; then
+      return 0
+    fi
+    check_container "$dir" "$search" "$search_before"
+    check_container "$dir" "$fess" "$fess_before"
+    sleep 3
+    waited=$((waited + 3))
+    progress Fess "$waited" "$timeout"
+  done
+  fail_start "$dir" "Fess did not answer within ${timeout}s."
+}
 
 # Runs curl inside the OpenSearch container. $1 is the install directory, the rest curl arguments.
 search_curl() {
@@ -624,8 +748,8 @@ main() {
       die "'$dir' is not empty and has no compose-install.yaml, so it is not a directory of an earlier install. Nothing was changed."
     fi
   fi
-  check_container_name "$([ "$project" = "$DEFAULT_PROJECT" ] && echo fess01 || echo "${project}-fess01")" "$project"
-  check_container_name "$([ "$project" = "$DEFAULT_PROJECT" ] && echo search01 || echo "${project}-search01")" "$project"
+  check_container_name "$(container_name "$project" fess01)" "$project"
+  check_container_name "$(container_name "$project" search01)" "$project"
   if [ "$force" -ne 1 ]; then
     port_in_use "$port" && die "Port $port is already in use. Pick another one with FESS_HTTP_PORT."
     [ -z "$os_port" ] || ! port_in_use "$os_port" || die "Port $os_port is already in use. Pick another one with FESS_OPENSEARCH_PORT."
@@ -686,24 +810,22 @@ main() {
     [ -z "$ai_model" ] || printf 'FESS_OLLAMA_URL=%s\nFESS_OLLAMA_MODEL=%s\n' "$ai_url" "$ai_model"
   } >"$dir/.env"
 
+  local search_name fess_name search_before fess_before
+  search_name="$(container_name "$project" search01)"
+  fess_name="$(container_name "$project" fess01)"
+  search_before="$(container_state "$search_name")" || search_before=""
+  fess_before="$(container_state "$fess_name")" || fess_before=""
+
   info "Starting OpenSearch (the first run pulls the images, which can take a while)"
-  compose_in "$dir" up -d search01
+  compose_up "$dir" search01 || fail_start "$dir" "Docker Compose could not start OpenSearch."
   check_disk "$dir" "$volume" "$has_data" "$created" "$earlier"
+  wait_healthy "$dir" "$search_name" "$timeout" "$search_before"
 
   info "Starting Fess $version"
-  compose_in "$dir" up -d
+  compose_up "$dir" || fail_start "$dir" "Docker Compose could not start Fess."
 
   info "Waiting for Fess to answer (up to ${timeout}s)"
-  if ! wait_for_fess "$port" "$timeout"; then
-    cat >&2 <<EOF
-ERROR: Fess did not answer within ${timeout}s. The containers are still running.
-Look at the logs:  cd $dir && docker compose logs fess01 search01
-Check again later: curl http://localhost:${port}/api/v2/health
-On Linux, OpenSearch exits at start when vm.max_map_count is below $MIN_MAP_COUNT (read it with: sysctl vm.max_map_count).
-EOF
-    [ -z "$password" ] || printf 'The initial password of "admin" is FESS_INITIAL_PASSWORD in %s/.env\n' "$dir" >&2
-    exit 1
-  fi
+  wait_for_fess "$dir" "$port" "$timeout" "$search_name" "$search_before" "$fess_name" "$fess_before"
 
   cat <<EOF
 
