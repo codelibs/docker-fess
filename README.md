@@ -26,7 +26,7 @@ Fess is an enterprise search server with a web-based administration UI, indexing
 - **Runtime**: Java 21 (Eclipse Temurin on Alpine; Azul Zulu on Ubuntu; Amazon Corretto on Amazon Linux 2023)
 - **Base Images**: Alpine Linux (production), Amazon Linux 2023, Ubuntu Noble, each also as a slim variant (see [Image Variants](#image-variants))
 - **Containerization**: Docker & Docker Compose
-- **Optional Services**: OpenSearch Dashboards
+- **Optional Services**: OpenSearch Dashboards, shelfgate object storage
 
 ## Quick Start
 
@@ -134,6 +134,15 @@ docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-dashboards
 ```
 
 Fess is at http://localhost:8080 and OpenSearch Dashboards at http://localhost:5601.
+
+### With Object Storage (shelfgate)
+
+```bash
+export SHELFGATE_SECRET_KEY=$(openssl rand -hex 20)
+docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-shelfgate.yaml up -d
+```
+
+Fess is at http://localhost:8080, with the files under "System > Storage". See [compose/README.md](compose/README.md) for how to crawl them.
 
 ### Development Snapshots
 
@@ -338,6 +347,7 @@ Instance 1 is at http://localhost:8080 and instance 2 at http://localhost:8081. 
 | Fess Admin | http://localhost:8080/admin | Administration panel |
 | OpenSearch API | http://localhost:9200 | Direct search engine access |
 | OpenSearch Dashboards | http://localhost:5601 | Data visualization |
+| shelfgate | http://localhost:9000 | S3 API of the object storage |
 
 ## Development
 
@@ -388,6 +398,7 @@ docker-fess/
     ├── compose.yaml        # Base Fess service
     ├── compose-opensearch3.yaml  # OpenSearch 3.x
     ├── compose-dashboards3.yaml  # OpenSearch Dashboards
+    ├── compose-shelfgate.yaml  # shelfgate object storage
     ├── multi-instance/     # Multi-instance setup
     ├── snapshot/           # Development snapshot builds
     └── vanilla/            # Stock OpenSearch, without the Fess plugins

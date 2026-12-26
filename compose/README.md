@@ -16,6 +16,7 @@ For Linux users, please see [Installing Compose V2](https://docs.docker.com/comp
 | `compose.yaml` | Base configuration for Fess (required) |
 | `compose-opensearch3.yaml` | OpenSearch 3.x backend |
 | `compose-dashboards3.yaml` | OpenSearch Dashboards for visualization |
+| `compose-shelfgate.yaml` | [shelfgate](https://github.com/codelibs/shelfgate), S3-compatible storage for the storage page |
 | `compose-ollama.yaml` | Ollama LLM service with NVIDIA GPU support |
 | `compose-gemini.yaml` | Google Gemini LLM (cloud API) for AI/RAG Chat |
 | `compose-openai.yaml` | OpenAI LLM (cloud API) for AI/RAG Chat |
@@ -41,6 +42,34 @@ docker compose -f compose.yaml -f compose-opensearch3.yaml up -d
 ```bash
 docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-dashboards3.yaml up -d
 ```
+
+### Fess with OpenSearch and shelfgate (Object Storage)
+
+```bash
+export SHELFGATE_SECRET_KEY=$(openssl rand -hex 20)
+docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-shelfgate.yaml up -d
+```
+
+Every `docker compose` command with this file needs `SHELFGATE_SECRET_KEY`, so keep the value
+and export it again in a new shell. To change it, export a new one and run `up -d` again.
+
+Manage the files under "System > Storage". Fess creates the bucket `fess` when that page is
+opened for the first time. To make the files searchable, create a file crawling configuration
+with the path `s3://fess/` and these configuration parameters:
+
+```
+client.endpoint=http://shelfgate01:9000
+client.accessKey=fess
+client.secretKey=<value of SHELFGATE_SECRET_KEY>
+client.region=us-east-1
+```
+
+Update them as well when you change the key. This is the administrator key of shelfgate; to crawl
+with a read-only one, add a user as described in the shelfgate README. The slim images of Fess
+also need `FESS_PLUGINS=fess-storage-s3:15.10.0`.
+
+shelfgate keeps every object as a plain file, by default in the Docker volume
+`compose_shelfgate-data`. See the comments in `compose-shelfgate.yaml` to use a local directory.
 
 ### Fess with OpenSearch and Ollama with GPU (AI/RAG Chat)
 
@@ -114,6 +143,7 @@ docker volume rm compose_search01_data compose_search01_dictionary
 | Fess | http://localhost:8080 | Enterprise search web UI |
 | OpenSearch | http://localhost:9200 | Search engine API |
 | OpenSearch Dashboards | http://localhost:5601 | Data visualization (when enabled) |
+| shelfgate | http://localhost:9000 | S3 API (when enabled) |
 | Ollama API | http://localhost:11434 | LLM API (when enabled) |
 | Google Gemini | https://generativelanguage.googleapis.com | Cloud LLM API (when `compose-gemini.yaml` is used) |
 | OpenAI | https://api.openai.com | Cloud LLM API (when `compose-openai.yaml` is used) |
