@@ -37,7 +37,7 @@ Fess is an enterprise search server with a web-based administration UI, indexing
 Download the script, read it, then run it:
 
 ```bash
-curl -fsSLO https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh
+curl -fsSLO https://github.com/codelibs/docker-fess/releases/latest/download/install.sh
 less install.sh
 bash install.sh
 ```
@@ -50,13 +50,13 @@ Fess reads this password only when it creates its user data. Running the script 
 
 A new installation also gets a random cipher key, stored as `FESS_CIPHER_KEY` in the same `.env` file. Fess encrypts the passwords it saves with it, such as those of crawl configurations, and needs it at every start. Keep `.env` as long as the data: without the same key those values cannot be read, and another Fess that uses the same OpenSearch needs the same key. Running the script again with `--force` keeps the key. If the data volume already exists and `.env` has no key, the script sets none.
 
-Once you have read the script, `curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash` does the same in one step. To have something to search right away, add `--sample`:
+Once you have read the script, `curl -fsSL https://github.com/codelibs/docker-fess/releases/latest/download/install.sh | bash` does the same in one step. To have something to search right away, add `--sample`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample
+curl -fsSL https://github.com/codelibs/docker-fess/releases/latest/download/install.sh | bash -s -- --sample
 ```
 
-The script itself comes from `main`, but the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`). With `--sample`, a downloaded `install.sh` also fetches `sample-crawl.sh` from `main` and runs it.
+The script comes from the latest release, and the Compose files and images it uses are pinned to a released tag (`v15.10.0` by default, never `main` or `latest`). With `--sample` or `--files`, a downloaded `install.sh` also fetches `sample-crawl.sh` of the same release and runs it.
 
 The files go into a new `fess-docker` directory. The script refuses a directory that already exists; `--force` reuses one only if it is empty or holds an earlier install of this script (it has a `compose-install.yaml`), so it never writes into a directory with other files. A run with `--force` keeps the project name, the ports, the Fess version, the folder of `--files` and the AI search mode of that install unless the options and variables below set them again. It never downgrades Fess. To upgrade, read [UPGRADING.md](UPGRADING.md) and run it with `FESS_VERSION` and `--force`. Run `bash install.sh --help` for the options. These environment variables change the defaults:
 
@@ -454,6 +454,16 @@ FESS_JAVA_OPTS="-Dfess.config.index.document.search.index=myapp.search \
 | 15.1.0 | 3.1.0 | - | 21 | Alpine/Ubuntu Noble/Amazon Linux 2023 |
 | 15.0.0 | 2.15 | 8.10+ | 17 | Alpine |
 | 14.x | 2.x | 7.17/8.x | 11 | Alpine |
+
+### Releasing the Installer
+
+The documented install command downloads `install.sh` from the release marked **latest**, so a change on `main` reaches users only with a release.
+
+1. Create a release for a tag on `main` (`vX.Y.Z`, or `vX.Y.Z-N` for a fix of the installer only) as a **pre-release**.
+2. Wait for the "Release installer" workflow to attach `install.sh` and `sample-crawl.sh`, and try the script from `releases/download/<tag>/install.sh`.
+3. Mark the release as latest. To roll back, mark the previous one as latest.
+
+Never mark a release without these two files as latest: the documented command would fail with 404. A release of a tag made before this workflow existed (such as `v15.10.0`) gets no files.
 
 ## Troubleshooting
 

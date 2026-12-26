@@ -181,7 +181,7 @@ run_install() {
 # The same, with the script on stdin as in "curl ... | bash".
 run_piped() {
   sandbox
-  OUT="$(cd "$T/work" && installer_env /bin/bash -s -- "$@" <"$ROOT/install.sh" 2>&1)"
+  OUT="$(cd "$T/work" && installer_env /bin/bash -s -- "$@" <"${INSTALLER:-$ROOT/install.sh}" 2>&1)"
   STATUS=$?
 }
 
@@ -299,6 +299,15 @@ test_rerun_piped() {
   STUB_DOCKER=down run_piped --sample --dir 'my dir'
   assert_status 1
   assert_contains "curl -fsSL https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh | bash -s -- --sample --dir 'my dir'"
+}
+
+# A released installer must not send the user to main, which may not be released yet.
+test_rerun_piped_released() {
+  bash "$ROOT/.github/pin-installer.sh" v15.10.0-2 "$T/dist"
+  INSTALLER="$T/dist/install.sh" STUB_DOCKER=down run_piped --sample
+  assert_status 1
+  assert_contains "curl -fsSL https://github.com/codelibs/docker-fess/releases/download/v15.10.0-2/install.sh | bash -s -- --sample"
+  assert_not_contains '/main/install.sh'
 }
 
 # ---------------------------------------------------------------- tests: memory and disk

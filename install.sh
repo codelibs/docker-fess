@@ -15,7 +15,7 @@
 # generated when the data volume already exists, because the data was saved under the previous one.
 #
 # Read it before you run it:
-#   curl -fsSLO https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh
+#   curl -fsSLO https://github.com/codelibs/docker-fess/releases/latest/download/install.sh
 #   less install.sh
 #   bash install.sh
 #
@@ -76,6 +76,10 @@ readonly DEFAULT_VERSION="15.10.0"
 readonly MIN_VERSION="15.10.0"
 readonly DEFAULT_PROJECT="fess"
 readonly REPO_RAW="https://raw.githubusercontent.com/codelibs/docker-fess"
+# The branch or tag this installer downloads its other scripts from. A release replaces this line
+# with its own tag (.github/pin-installer.sh), so that the files of one version are used together.
+readonly INSTALLER_REF="main"
+readonly RELEASE_URL="https://github.com/codelibs/docker-fess/releases/download"
 readonly MIN_MAP_COUNT=262144
 # 3.5 GiB: a machine or VM set to 4 GB reports a little less.
 readonly MIN_MEMORY=3758096384
@@ -181,7 +185,7 @@ quote_arg() {
 
 # Prints the command that runs this installer again with the same options, plus $@.
 rerun_command() {
-  local args="" arg extra
+  local args="" arg extra url
   for arg in ${ORIG_ARGS[@]+"${ORIG_ARGS[@]}"}; do
     args="$args $(quote_arg "$arg")"
   done
@@ -193,10 +197,18 @@ rerun_command() {
   done
   if [ -f "$SCRIPT_PATH" ]; then
     printf 'bash %s%s' "$(quote_arg "$SCRIPT_PATH")" "$args"
-  elif [ -n "$args" ]; then
-    printf 'curl -fsSL %s/main/install.sh | bash -s --%s' "$REPO_RAW" "$args"
+    return
+  fi
+  # A released installer names its own release, so that the rerun uses the same version.
+  if [ "$INSTALLER_REF" = main ]; then
+    url="$REPO_RAW/$INSTALLER_REF/install.sh"
   else
-    printf 'curl -fsSL %s/main/install.sh | bash' "$REPO_RAW"
+    url="$RELEASE_URL/$INSTALLER_REF/install.sh"
+  fi
+  if [ -n "$args" ]; then
+    printf 'curl -fsSL %s | bash -s --%s' "$url" "$args"
+  else
+    printf 'curl -fsSL %s | bash' "$url"
   fi
 }
 
@@ -782,7 +794,7 @@ run_crawl() (
     source="$(dirname "$SCRIPT_PATH")/sample-crawl.sh"
     [ "$source" -ef "$script" ] || cp "$source" "$script" || exit 1
   else
-    curl -fsSL "$REPO_RAW/main/sample-crawl.sh" -o "$script" || die "Could not download sample-crawl.sh."
+    curl -fsSL "$REPO_RAW/$INSTALLER_REF/sample-crawl.sh" -o "$script" || die "Could not download sample-crawl.sh."
   fi
   token="$(generate_secret 40)"
   now="$(date +%s)000"

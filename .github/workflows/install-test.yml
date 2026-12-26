@@ -12,12 +12,18 @@ on:
       - 'sample-crawl.sh'
       - 'test/install/**'
       - '.github/workflows/install-test.yml'
+      - '.github/workflows/release-installer.yml'
+      - '.github/pin-installer.sh'
+      - 'test/release/**'
   pull_request:
     paths:
       - 'install.sh'
       - 'sample-crawl.sh'
       - 'test/install/**'
       - '.github/workflows/install-test.yml'
+      - '.github/workflows/release-installer.yml'
+      - '.github/pin-installer.sh'
+      - 'test/release/**'
 
 permissions:
   contents: read
@@ -35,6 +41,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Run the branch tests
         run: /bin/bash test/install/run.sh
+
+  release-files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the files a release attaches
+        run: bash test/release/run.sh
 
   install-sample:
     runs-on: ubuntu-latest
