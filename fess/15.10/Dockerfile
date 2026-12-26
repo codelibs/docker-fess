@@ -56,6 +56,9 @@ ENV FESS_APP_TYPE=docker
 
 # Set Fess version as a build argument
 ARG FESS_VERSION=15.10.0
+# The SHA-256 of the Fess zip package, as shown beside the release asset on GitHub. A release
+# has to set it. A snapshot is rebuilt all the time and is not compared.
+ARG FESS_SHA256="e49281651f49bf0edaa7448818fb5490b401b9b27d51774fddaae49fd542dc28"
 
 # This ARG is used to bust the cache when needed
 ARG CACHEBUST=1
@@ -80,9 +83,13 @@ RUN set -x && \
     # 3. Download and verify Fess package (zip version)
     curl -LfsSo /tmp/fess-${FESS_VERSION}.zip \
       https://github.com/codelibs/fess/releases/download/fess-${FESS_VERSION}/fess-${FESS_VERSION}.zip && \
-    # Note: Checksum verification would be ideal but snapshot builds may not have published checksums
     # Verify download by checking file size is reasonable (>10MB for a valid Fess distribution)
     [ $(stat -c%s /tmp/fess-${FESS_VERSION}.zip) -gt 10485760 ] || (echo "Downloaded file too small, likely corrupted" && exit 1) && \
+    case "${FESS_VERSION}" in \
+      *-SNAPSHOT) ;; \
+      *) : "${FESS_SHA256:?FESS_SHA256 is required to build a release}" && \
+         echo "${FESS_SHA256}  /tmp/fess-${FESS_VERSION}.zip" | sha256sum -c - ;; \
+    esac && \
     # 4. Extract Fess archive
     unzip -q /tmp/fess-${FESS_VERSION}.zip -d /opt && \
     mv /opt/fess-${FESS_VERSION} /usr/share/fess && \

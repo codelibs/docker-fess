@@ -22,6 +22,9 @@ ENV FESS_APP_TYPE=docker
 
 # Set Fess version as a build argument
 ARG FESS_VERSION=15.11.0-SNAPSHOT
+# The SHA-256 of the Fess rpm package, as shown beside the release asset on GitHub. A release
+# has to set it. A snapshot is rebuilt all the time and is not compared.
+ARG FESS_SHA256=""
 
 # The version of Fess. Without this label an image keeps the one of its base image, which on
 # Ubuntu is the Ubuntu release.
@@ -58,6 +61,11 @@ RUN set -x && \
       https://fess.codelibs.org/snapshot/fess-${FESS_VERSION}.rpm && \
     # Verify download by checking file size is reasonable (>5MB for a valid Fess rpm package)
     [ $(stat -c%s /tmp/fess-${FESS_VERSION}.rpm) -gt 5242880 ] || (echo "Downloaded file too small, likely corrupted" && exit 1) && \
+    case "${FESS_VERSION}" in \
+      *-SNAPSHOT) ;; \
+      *) : "${FESS_SHA256:?FESS_SHA256 is required to build a release}" && \
+         echo "${FESS_SHA256}  /tmp/fess-${FESS_VERSION}.rpm" | sha256sum -c - ;; \
+    esac && \
     # 4. Install Fess from the rpm package
     rpm -i --nodeps /tmp/fess-${FESS_VERSION}.rpm && \
     rm -f /tmp/fess-${FESS_VERSION}.rpm && \

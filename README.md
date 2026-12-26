@@ -348,12 +348,18 @@ Instance 1 is at http://localhost:8080 and instance 2 at http://localhost:8081. 
 # Build specific version
 docker build --rm -t ghcr.io/codelibs/fess:15.10.0 ./fess/15.10/
 
-# Build with custom args
-docker build --build-arg FESS_VERSION=15.10.0 -t my-fess ./fess/15.10/
+# Build another release: give the SHA-256 of its package as well
+docker build --build-arg FESS_VERSION=<version> --build-arg FESS_SHA256=<sha256> -t my-fess ./fess/15.10/
 
 # Build the slim variant of the snapshot image
 docker build --rm -t ghcr.io/codelibs/fess:snapshot-slim ./fess/snapshot-slim/
 ```
+
+The build of a release compares the downloaded Fess package with `FESS_SHA256`, and fails when the
+value is missing or differs. Each Dockerfile holds the value of its own package: zip for the Alpine
+images, deb for the Noble ones and rpm for the Amazon Linux ones. It is the SHA-256 shown beside
+the asset of the [Fess release](https://github.com/codelibs/fess/releases). A snapshot is rebuilt
+all the time and is not compared.
 
 **OpenSearch with Fess Plugins:**
 ```bash
