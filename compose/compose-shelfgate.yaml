@@ -1,0 +1,39 @@
+# shelfgate as S3-compatible storage for the storage page of Fess and for s3:// crawling
+# Usage:
+#   export SHELFGATE_SECRET_KEY=$(openssl rand -hex 20)
+#   docker compose -f compose.yaml -f compose-opensearch3.yaml -f compose-shelfgate.yaml up -d
+# Fess creates the bucket "fess" when the storage page is opened for the first time.
+services:
+  fess01:
+    environment:
+      - "FESS_SYSTEM_STORAGE_TYPE=s3_compat"
+      - "FESS_SYSTEM_STORAGE_ENDPOINT=http://shelfgate01:9000"
+      - "FESS_SYSTEM_STORAGE_ACCESSKEY=fess"
+      - "FESS_SYSTEM_STORAGE_SECRETKEY=${SHELFGATE_SECRET_KEY:?set a secret key of at least 8 characters}"
+      - "FESS_SYSTEM_STORAGE_BUCKET=fess"
+
+  shelfgate01:
+    image: ghcr.io/codelibs/shelfgate:v0.1.0
+    container_name: shelfgate01
+    environment:
+      - "SHELFGATE_ACCESS_KEY=fess"
+      - "SHELFGATE_SECRET_KEY=${SHELFGATE_SECRET_KEY:?set a secret key of at least 8 characters}"
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - shelfgate-data:/data
+      ## To use a local directory instead of a Docker volume, comment out the line above and uncomment the following:
+      #- ./shelfgate-data:/data
+    networks:
+      - search_net
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+
+volumes:
+  shelfgate-data:
+    driver: local
+  ## When using a local directory mount, the volume definition above is not required.
