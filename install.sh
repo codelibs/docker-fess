@@ -54,6 +54,9 @@ readonly DEFAULT_VERSION="15.10.0"
 readonly MIN_VERSION="15.10.0"
 readonly DEFAULT_PROJECT="fess"
 readonly REPO_RAW="https://raw.githubusercontent.com/codelibs/docker-fess"
+# The branch or tag this installer downloads its other scripts from. A release replaces this line
+# with its own tag (.github/pin-installer.sh), so that the files of one version are used together.
+readonly INSTALLER_REF="main"
 readonly MIN_MAP_COUNT=262144
 # "!override" and "!reset" in the generated override file need Compose 2.24.4 or later.
 readonly MIN_COMPOSE="2.24.4"
@@ -306,7 +309,7 @@ run_sample() (
     source="$(dirname "$here")/sample-crawl.sh"
     [ "$source" -ef "$script" ] || cp "$source" "$script" || exit 1
   else
-    curl -fsSL "$REPO_RAW/main/sample-crawl.sh" -o "$script" || die "Could not download sample-crawl.sh."
+    curl -fsSL "$REPO_RAW/$INSTALLER_REF/sample-crawl.sh" -o "$script" || die "Could not download sample-crawl.sh."
   fi
   token="$(generate_secret 40)"
   now="$(date +%s)000"

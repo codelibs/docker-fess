@@ -1,0 +1,31 @@
+name: Release installer
+
+# Attaches install.sh and sample-crawl.sh to a published release, so that
+# https://github.com/codelibs/docker-fess/releases/latest/download/install.sh serves a released
+# version instead of main. The release marked "latest" is the one users get.
+on:
+  release:
+    types:
+      - published
+
+permissions:
+  contents: write
+
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - name: Pin the installer to the release tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: bash .github/pin-installer.sh "$TAG" dist
+      - name: Attach the files to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" dist/install.sh dist/sample-crawl.sh --clobber --repo "$GITHUB_REPOSITORY"
