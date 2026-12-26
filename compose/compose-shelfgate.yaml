@@ -15,6 +15,7 @@ services:
   shelfgate01:
     image: ghcr.io/codelibs/shelfgate:v0.1.0
     container_name: shelfgate01
+    #user: "1000:1000" # with a local directory: the owner of the files; create the directory first
     environment:
       - "SHELFGATE_ACCESS_KEY=fess"
       - "SHELFGATE_SECRET_KEY=${SHELFGATE_SECRET_KEY:?set a secret key of at least 8 characters}"

@@ -64,6 +64,10 @@ client.secretKey=<value of SHELFGATE_SECRET_KEY>
 client.region=us-east-1
 ```
 
+Update them as well when you change the key. This is the administrator key of shelfgate; to crawl
+with a read-only one, add a user as described in the shelfgate README. The slim images of Fess
+also need `FESS_PLUGINS=fess-storage-s3:15.10.0`.
+
 shelfgate keeps every object as a plain file, by default in the Docker volume
 `compose_shelfgate-data`. See the comments in `compose-shelfgate.yaml` to use a local directory.
 
