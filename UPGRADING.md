@@ -8,6 +8,10 @@ Notes for moving an existing docker-fess deployment to a newer Fess image line.
   anyone who reaches the port can read and change all data. Fess and OpenSearch Dashboards use the
   compose network and are not affected. If another machine has to reach the search engine, change
   the `ports` entry of the search engine services and restrict who can connect.
+- **`compose-dashboards3.yaml` and `compose-ollama.yaml` publish their ports on `127.0.0.1` only.**
+  OpenSearch Dashboards (5601) and the Ollama API (11434) can no longer be opened from another
+  machine; change the `ports` entry if that is needed. Fess reaches Ollama over the compose network
+  and is not affected.
 - **The plugins of `FESS_PLUGINS` are installed by the `fess` user.** If you mount your own
   directory on `/usr/share/fess/app/WEB-INF/plugin`, make it writable by that user (uid 1001).
   Otherwise the plugin is not installed and `run.sh` logs an error.
