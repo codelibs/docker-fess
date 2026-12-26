@@ -15,7 +15,7 @@ services:
     image: ollama/ollama:latest
     container_name: ollama01
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - ollama-data:/root/.ollama
       ## To use a local directory instead of a Docker volume, comment out the line above and uncomment the following:
