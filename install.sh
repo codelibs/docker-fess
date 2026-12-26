@@ -15,7 +15,7 @@
 # generated when the data volume already exists, because the data was saved under the previous one.
 #
 # Read it before you run it:
-#   curl -fsSLO https://raw.githubusercontent.com/codelibs/docker-fess/main/install.sh
+#   curl -fsSLO https://github.com/codelibs/docker-fess/releases/latest/download/install.sh
 #   less install.sh
 #   bash install.sh
 #
