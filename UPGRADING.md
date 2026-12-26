@@ -4,6 +4,9 @@ Notes for moving an existing docker-fess deployment to a newer Fess image line.
 
 ## Upgrading to 15.11
 
+- **Building an image of a release needs the checksum of its package.** If you build with your own
+  `FESS_VERSION`, pass `--build-arg FESS_SHA256=<sha256>` too; see "Building Images" in
+  `README.md`.
 - **The compose files publish OpenSearch on `127.0.0.1` only.** Its security plugin is disabled, so
   anyone who reaches the port can read and change all data. Fess and OpenSearch Dashboards use the
   compose network and are not affected. If another machine has to reach the search engine, change
