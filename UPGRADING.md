@@ -18,6 +18,12 @@ Notes for moving an existing docker-fess deployment to a newer Fess image line.
 - **The plugins of `FESS_PLUGINS` are installed by the `fess` user.** If you mount your own
   directory on `/usr/share/fess/app/WEB-INF/plugin`, make it writable by that user (uid 1001).
   Otherwise the plugin is not installed and `run.sh` logs an error.
+- **A kept plugin directory keeps the old plugins.** If `/usr/share/fess/app/WEB-INF/plugin` is on a
+  volume or a mounted directory that you keep across the upgrade, the JARs of the previous release
+  stay there, those copied from the 15.10 image included, and `/json` and `/api/v1` can answer `500`.
+  Change the versions in `FESS_PLUGINS` to 15.11, start the new containers, run
+  `docker exec -u fess <container> /usr/share/fess/bin/fess-setup upgrade plugins`, and restart the
+  container. A `FESS_PLUGINS` entry that still names 15.10.0 installs that JAR again at each start.
 
 ## Upgrading to 15.10
 
