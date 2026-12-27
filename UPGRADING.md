@@ -23,7 +23,8 @@ Notes for moving an existing docker-fess deployment to a newer Fess image line.
   stay there, those copied from the 15.10 image included, and `/json` and `/api/v1` can answer `500`.
   Change the versions in `FESS_PLUGINS` to 15.11, start the new containers, run
   `docker exec -u fess <container> /usr/share/fess/bin/fess-setup upgrade plugins`, and restart the
-  container. A `FESS_PLUGINS` entry that still names 15.10.0 installs that JAR again at each start.
+  container. A `FESS_PLUGINS` entry whose version differs from the one `upgrade plugins` installed
+  puts its own JAR back beside that one at each start.
 
 ## Upgrading to 15.10
 
