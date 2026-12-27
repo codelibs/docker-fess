@@ -116,7 +116,7 @@ RUN set -x && \
     zip -sf "${jar}" | grep -q "^ *linux/${arch}/libzstd-jni-.*\.so$" || (echo "zstd-jni has no native library for linux/${arch}" && exit 1) && \
     zip -q -d "${jar}" '*.so' '*.dylib' '*.dll' -x "linux/${arch}/*" && \
     # 5. Remove unzip and zip after use to keep image minimal
-    apk del unzip zip && \
+    apk del --no-cache unzip zip && \
     # 6. Create necessary directories
     mkdir -p /etc/default /etc/fess /opt/fess /var/tmp/fess /var/log/fess /var/lib/fess && \
     # 7. Uncomment logging configurations in log4j2.xml files for console output
