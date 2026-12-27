@@ -125,8 +125,9 @@ to allow only one of them.
 It does not provide HTTPS: put a reverse proxy with a certificate in front of port 8080.
 
 - Set a new `admin` password before others can reach Fess: the Compose files start with the password `admin`, and
-  whoever signs in first sets the new one. To do it first, start the stack without `compose-mcp.yaml`, sign in at
-  http://localhost:8080/admin, and then run the command above.
+  anyone who signs in with it can set a new one. To do it first, close port 8080 to the network, start the stack
+  without `compose-mcp.yaml`, sign in at http://localhost:8080/admin, set the new password when Fess asks for it,
+  and then run the command above.
 - Set `MCP_TRUSTED_PROXIES` to the IP address Fess sees for the proxy, or all users share the sign-in limits. Until it
   is set, the Fess log names the address in a warning about `rate.limit.trusted.proxies` once the proxy sends
   `X-Forwarded-For`.
