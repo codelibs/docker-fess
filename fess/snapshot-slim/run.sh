@@ -130,6 +130,16 @@ download_plugin() {
       print_log ERROR "Failed to install ${plugin_file}. Check that the fess user can write to ${plugin_dir}."
       return
     fi
+    # The plugin directory can outlive the container, and Fess loads every jar in it: remove the
+    # other versions of this plugin. A version starts with a digit, which keeps
+    # fess-webapp-mcp from taking fess-webapp-mcp-client with it.
+    local old_file
+    for old_file in "${plugin_dir}/${plugin_name}"-[0-9]*.jar ; do
+      if [[ "${old_file}" != "${plugin_dir}/${plugin_file}" && -e "${old_file}" ]] ; then
+        print_log INFO "Removing ${old_file##*/}"
+        su -s /bin/sh -c 'rm -f "$0"' fess "${old_file}" || print_log ERROR "Failed to remove ${old_file##*/}."
+      fi
+    done
   else
     print_log ERROR "Unrecognized plugin ${plugin_id} in FESS_PLUGINS. Expected <name>:<version>, where <name> starts with fess-crawler-, fess-ds-, fess-ingest-, fess-llm-, fess-script-, fess-sso-, fess-storage-, fess-thumbnail- or fess-webapp-. Skipping it."
   fi
