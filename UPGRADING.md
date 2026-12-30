@@ -24,7 +24,7 @@ Notes for moving an existing docker-fess deployment to a newer Fess image line.
   Change the versions in `FESS_PLUGINS` to 15.11, start the new containers, run
   `docker exec -u fess <container> /usr/share/fess/bin/fess-setup upgrade plugins`, and restart the
   container. A `FESS_PLUGINS` entry whose version differs from the one `upgrade plugins` installed
-  puts its own JAR back beside that one at each start.
+  replaces that JAR with its own version when the container starts.
 
 ## Upgrading to 15.10
 
