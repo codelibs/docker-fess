@@ -1,0 +1,29 @@
+name: Plugin download
+
+# download_plugin of the snapshot images' run.sh, with the download stubbed.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'fess/snapshot*/run.sh'
+      - 'test/plugin/**'
+      - '.github/workflows/plugin-test.yml'
+  pull_request:
+    paths:
+      - 'fess/snapshot*/run.sh'
+      - 'test/plugin/**'
+      - '.github/workflows/plugin-test.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  plugin-download:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check how startup installs a plugin
+        run: bash test/plugin/run.sh
