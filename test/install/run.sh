@@ -118,7 +118,10 @@ for a in "$@"; do
   prev="$a"
 done
 case "$url" in
-  */compose/compose*.yaml)
+  */compose/compose-opensearch3.yaml)
+    printf 'services:\n  search01:\n    image: ghcr.io/codelibs/fess-opensearch:3.10.1\n' >"$out"
+    ;;
+  */compose/compose.yaml)
     version="${url#*/docker-fess/v}"
     version="${version%%/*}"
     printf 'services:\n  fess01:\n    image: ghcr.io/codelibs/fess:%s\n' "$version" >"$out"
@@ -512,6 +515,44 @@ test_force_refuses_downgrade() {
   assert_contains 'Downgrading'
   assert_file_has "$T/work/fess-docker/compose.yaml" 'fess:15.11.0'
   assert_equals "$(cat "$T/env.before")" "$(cat "$T/work/fess-docker/.env")"
+}
+
+# ---------------------------------------------------------------- tests: FESS_IMAGE_REGISTRY
+
+test_image_registry() {
+  FESS_IMAGE_REGISTRY=mirror.example.test:5000/ghcr/ run_install
+  assert_status 0
+  local override="$T/work/fess-docker/compose-install.yaml"
+  assert_file_has "$override" 'image: mirror.example.test:5000/ghcr/codelibs/fess:15.10.0'
+  assert_file_has "$override" 'image: mirror.example.test:5000/ghcr/codelibs/fess-opensearch:3.10.1'
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_IMAGE_REGISTRY=mirror.example.test:5000/ghcr'
+  # The downloaded files stay as released; installed_version reads them.
+  assert_file_has "$T/work/fess-docker/compose.yaml" 'image: ghcr.io/codelibs/fess:15.10.0'
+}
+
+test_force_keeps_image_registry() {
+  FESS_IMAGE_REGISTRY=mirror.example.test run_install
+  STUB_VOLUME=1 FESS_VERSION=15.11.0 run_install --force
+  assert_status 0
+  assert_file_has "$T/work/fess-docker/compose-install.yaml" 'image: mirror.example.test/codelibs/fess:15.11.0'
+  assert_file_has "$T/work/fess-docker/.env" 'FESS_IMAGE_REGISTRY=mirror.example.test'
+}
+
+test_no_image_registry() {
+  run_install
+  assert_status 0
+  assert_file_lacks "$T/work/fess-docker/compose-install.yaml" 'image:'
+  assert_file_lacks "$T/work/fess-docker/.env" 'FESS_IMAGE_REGISTRY'
+}
+
+test_image_registry_invalid() {
+  local bad
+  for bad in https://mirror.example.test 'mirror example' 'mirror.test/a"b' '$(id)'; do
+    FESS_IMAGE_REGISTRY="$bad" run_install
+    assert_status 1
+    assert_contains 'FESS_IMAGE_REGISTRY'
+    assert_not_called 'compose up'
+  done
 }
 
 # ---------------------------------------------------------------- tests: --files

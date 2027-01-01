@@ -74,6 +74,7 @@ The files go into a new `fess-docker` directory. The script refuses a directory 
 | `OPENAI_API_KEY` / `GEMINI_API_KEY` | (asked) | API key, with `--ai openai` / `--ai gemini` |
 | `FESS_OPENAI_MODEL` | `gpt-5.4-mini` | OpenAI model, with `--ai openai` |
 | `FESS_GEMINI_MODEL` | `gemini-3.5-flash-lite` | Gemini model, with `--ai gemini` |
+| `FESS_IMAGE_REGISTRY` | `ghcr.io` | Registry to pull the Fess and OpenSearch images from, as `host[:port][/path]`, such as a mirror of `ghcr.io` that keeps the image names. Stored in `.env`, so `--force` keeps it. The Compose files and the script still come from GitHub. With the Compose files alone, replace `ghcr.io` in their `image:` lines |
 
 ```bash
 FESS_HTTP_PORT=9080 FESS_PROJECT_NAME=fess-test bash install.sh --dir fess-test
