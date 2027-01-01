@@ -2,7 +2,10 @@ services:
   fess01:
     image: ghcr.io/codelibs/fess:15.10.0
     # build: ./playwright # use Playwright
-    # build: ./tesseract # use Tesseract OCR
+    # build: # use Tesseract OCR
+    #   context: ./tesseract
+    #   args:
+    #     TESSERACT_LANGS: "${TESSERACT_LANGS:-eng jpn}" # OCR languages to install
     container_name: fess01
     environment:
       - "SEARCH_ENGINE_HTTP_URL=http://search01:9200"
