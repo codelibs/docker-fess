@@ -212,9 +212,9 @@ fess_running() {
 stop_fess() {
   trap '' TERM INT
   print_log INFO "Stopping Fess service."
-  # The Fess daemon belongs to the fess user. Root without CAP_KILL cannot signal it, and
-  # /etc/init.d/fess stop does not report that. So send the signal here, as the fess user when
-  # root may not, and remove the PID file as the init script would.
+  # The Fess daemon belongs to the fess user. Root without CAP_KILL cannot signal it, so
+  # /etc/init.d/fess stop would fail and leave Fess running. So send the signal here, as the fess
+  # user when root may not, and remove the PID file as the init script would.
   fess_pid=$(pgrep -o -u fess -f org.codelibs.fess.FessBoot)
   kill -TERM "${fess_pid}" 2> /dev/null || su -s /bin/sh -c "kill -TERM ${fess_pid}" fess 2> /dev/null
   while fess_running ; do
