@@ -86,7 +86,7 @@ Without `--sample`, nothing is indexed yet. Add a crawl configuration in the adm
 
 ### Sample Data (`--sample`)
 
-`bash install.sh --sample` crawls the [Fess administrator guide](https://fess.codelibs.org/stable/admin/index.html) after the start (at most 50 pages, one request per second) and reports when a search returns results. The crawl goes on in the background for about a minute. `FESS_SAMPLE_URL` names another start page; only links below its directory are followed, so crawl only sites you are permitted to crawl.
+`bash install.sh --sample` crawls the [Fess administrator guide](https://fess.codelibs.org/stable/admin/index.html) after the start (at most 50 pages, one request per second) and reports when a search returns results. The crawl goes on in the background for about a minute. `FESS_SAMPLE_URL` names another start page; only links below its directory are followed, so crawl only sites you are permitted to crawl. To index the guide in another language, set it to `https://fess.codelibs.org/<lang>/stable/admin/index.html`, where `<lang>` is `ja`, `de`, `es`, `fr`, `ko` or `zh-cn`.
 
 It starts the Default Crawler job, which crawls every enabled crawl configuration, not only this one. To create the crawl configuration, the script writes an admin API access token into the search engine and deletes it before it ends; the token expires after an hour in any case. The crawl configuration, named `Sample: ...`, stays until you delete it.
 
